@@ -49,6 +49,13 @@ picker.onchange=()=>{picker.oninput();$('colours').close();};
 let route=recordRoute(),selected=0,compiled,sim,playing=false,moving=false,deck=-1,zoom=1,pan={x:0,y:0};
 let rows=[],snapshot,worker,replayBest,cancelled=false,busy=false;
 let width,height,views=[],hits=[],noticeTimer;
+// Retain recent click scales for lossless link compression across deck/zoom changes.
+const clickScales=new Set();
+function rememberScale(s){
+  if(!Number.isFinite(s)||s<=0)return;
+  clickScales.add(s);
+  if(clickScales.size>64)clickScales.delete(clickScales.values().next().value);
+}
 function notice(msg){
   $('notice').textContent=msg;clearTimeout(noticeTimer);
   noticeTimer=setTimeout(()=>$('notice').textContent='',3800);
@@ -657,7 +664,8 @@ canvas.onpointerup=e=>{
   const was=drag;drag=null;
   if(!was||was.moved&&was.stop==null)return;
   if(was.moved)draw();
-  const {hit,p}=position(e);
+  const {hit,p,v}=position(e);
+  if(p)rememberScale(v.s);
   if(!was.moved&&!moving&&hit&&!e.shiftKey){
     if(hit.stop!=null)return select(hit.stop);
     if(hit.g.ai===1026)return notice('Hostage · Shift-click to place a stop underneath');

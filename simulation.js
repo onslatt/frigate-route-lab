@@ -163,14 +163,18 @@ function compile(route){
     return {...stop,points,length};
   });
 }
-const presets={
+// These names, defaults and waypoints are also the dictionary for v2 share
+// links. Keep this version intact when revising a preset for new runs.
+const presetsV2={
   ace00:{name:'00A · 1:03 · Perfect Ace',difficulty:'00A',target:63},
   engine:{name:'00A · 1:03 · Engine room',difficulty:'00A',target:63},
   fast00:{name:'00A · 1:00 · Failed escape',difficulty:'00A',target:60},
   aceSA:{name:'SA · 0:57 · Perfect Ace',difficulty:'SA',target:57},
   introSA:{name:'SA 0:54 2.3 Strategy',difficulty:'SA',target:54,intro:true}
 };
-function recordRoute(key='ace00'){
+const presets=presetsV2;
+function recordRoute(key='ace00'){return recordRouteV2(key);}
+function recordRouteV2(key){
   const kill=(id,shots)=>({type:'kill',id,shots,part:'chest',
     ...(id===22?{onSight:true}:{})});
   const wide=shots=>({type:'miss',shots});
