@@ -3,12 +3,12 @@ const $=id=>document.getElementById(id);
 const canvas=$('map'),ctx=canvas.getContext('2d');
 const {tiles,pads,doors,exits,dist,contains}=World;
 const names=['Upper','Main','Lower','Hold'];
-let light,mint,gold,red,exitColor,waypointColor,hostageFill;
+let doorColor,light,mint,gold,red,exitColor,waypointColor,hostageFill;
 function applyTheme(){
   light=!$('dark').checked;
   document.documentElement.dataset.theme=light?'light':'dark';
   const css=getComputedStyle(document.documentElement);
-  [mint,gold,red,exitColor,waypointColor,hostageFill]=['mint','amber','red','purple','waypoint','hostage'].map(key=>css.getPropertyValue('--'+key).trim());
+  [doorColor,mint,gold,red,exitColor,waypointColor,hostageFill]=['door','mint','amber','red','purple','waypoint','hostage'].map(key=>css.getPropertyValue('--'+key).trim());
 }
 try{$('dark').checked=localStorage.getItem('frigate.theme')==='dark';}catch{}
 applyTheme();
@@ -119,22 +119,70 @@ function status(){
     $('events').innerHTML=sim.events.slice(-200).reverse().map(e=>'<div><time>'+e.time.toFixed(2)+'</time>'+e.message+'</div>').join('');
   }
 }
+// Only run as far as the selected stop. Reuse the prefix while selecting
+// earlier stops and yield between chunks so long routes stay editable.
+let preview,previewFrame;
+function previewTiming(stop,index){
+  const field=$('arrival'),duration=$('duration'),info=$('legInfo'),warning=$('legWarning');
+  if(preview?.route!==compiled||preview.cfg.seed!==sim.cfg.seed)
+    preview=new Simulation(compiled,sim.cfg);
+  function show(){
+    const leg=preview.legs[index];
+    if(!leg){
+      info.textContent=preview.done||preview.finish!=null?'Stop unreachable before route end or time limit.':'Calculating departure…';
+      return;
+    }
+    const arrival=field.value===''?null:clamp(field.value);
+    const timing=legTiming({arrival,seconds:stop.seconds},leg.depart,leg.distance,preview.cfg.speed);
+    const {ticks,speed,late}=timing;
+    duration.disabled=arrival!=null;
+    if(duration!==document.activeElement)duration.value=arrival==null?stop.seconds:Math.max(0,ticks/60).toFixed(2);
+    const result=arrival=== (stop.arrival??null)?leg.arrived:null;
+    if(result!=null)field.placeholder=(result/60).toFixed(2);
+    info.textContent='Depart '+displayTime(leg.depart)+' · '+displayTime(Math.max(0,ticks))+' travel · '+
+      speed.toFixed(2)+' units/tick'+(result!=null?' · Arrive '+displayTime(result):'');
+    warning.className=late||speed>13.5?'danger':'caution';
+    warning.textContent=late?'No time left after the previous actions. Using auto speed.':
+      speed>13.5?'Above full speed (13.5 units/tick).':speed>10?'Above normal speed (10 units/tick).':'';
+    if(arrival!=null&&arrival>preview.cfg.limit)warning.textContent+=' Target exceeds the simulation limit.';
+  }
+  function advance(){
+    const until=performance.now()+6;
+    while(!preview.done&&preview.finish==null&&preview.legs[index]?.arrived==null){
+      preview.step();
+      if(performance.now()>=until){previewFrame=requestAnimationFrame(advance);break;}
+    }
+    show();
+  }
+  field.oninput=show;
+  field.onchange=()=>{
+    if(field.value==='')delete stop.arrival;
+    else stop.arrival=clamp(field.value);
+    update();
+  };
+  show();previewFrame=requestAnimationFrame(advance);
+}
 function edit(){
+  cancelAnimationFrame(previewFrame);
   const s=route[selected];
   $('count').textContent=route.length+' waypoints';
   $('stops').innerHTML=compiled.map((p,i)=>'<button class="stop '+(i===selected?'on':'')+'" data-i="'+i+'"><b>'+(i+1)+'</b><span>'+
     names[tiles[p.t].deck]+' · '+(p.actions.map(a=>a.type==='kill'?label(a.id)+' ×'+defaultShots(a):
       a.type==='miss'?(a.mode==='approach'?'Moving':a.mode==='floor'?'Floor':'Miss')+' ×'+defaultShots(a):
       a.type==='wait'?'Wait '+a.seconds+'s':['switch','equip'].includes(a.type)?a.item:a.type).join(', ')||'Move')+
-    '</span><em>'+(p.seconds||p.length/sim.cfg.speed/60).toFixed(2)+'s</em></button>').join('');
+    '</span><em>'+(p.arrival!=null?'At '+p.arrival.toFixed(2):(p.seconds||p.length/sim.cfg.speed/60).toFixed(2))+'s</em></button>').join('');
   $('edit').replaceChildren();
   if(!s)return;
   $('edit').innerHTML='<div class="row"><strong>Stop '+(selected+1)+'</strong><span class="flex"></span><button id="earlier" title="Move earlier">↑</button><button id="later" title="Move later">↓</button><button id="relocate">Move</button><button id="delete">Delete</button></div>'+
     '<em>X '+Math.round(s.x)+' &nbsp; Z '+Math.round(s.z)+' &nbsp; Tile '+tiles[s.t].id.toString(16).toUpperCase()+'</em>'+
-    '<div class="row"><label>Travel seconds <input id="duration" min="0" max="600" step=".01" type="number" value="'+s.seconds+'"></label><em>0 = auto</em></div>'+
+    '<div class="row"><label>Arrive at · s <input id="arrival" min="0" max="600" step=".01" type="number" placeholder="Auto" value="'+(s.arrival??'')+'"></label>'+
+    '<label>Travel · s <input id="duration" min="0" max="600" step=".01" type="number" value="'+s.seconds+'"></label></div>'+
+    '<div id="legInfo"></div><div id="legWarning" role="status"></div>'+
+    '<em>Clear arrival to edit travel. Zero travel uses auto speed.</em>'+
     '<h3>Waypoint actions</h3><div id="actions"></div><div class="row"><button id="kill">+ Kill</button><button id="miss">+ Miss</button><button id="cycle">+ Cycle gun</button><button id="wait">+ Wait</button><button id="equip">+ Watch</button><button id="quick">+ Quick pause</button><button id="bug">+ Bug throw</button><button id="defuse">+ Defuse</button></div>'+
     '<p>Cycle guns directly. Use Watch for the Tracker or Defuser. Each shot makes noise. The last shot of a kill burst is lethal.</p>';
   $('duration').onchange=e=>{s.seconds=clamp(e.target.value);update();};
+  previewTiming(s,selected);
   for(const [id,delta] of [['earlier',-1],['later',1]]){
     $(id).disabled=!route[selected+delta];
     $(id).onclick=()=>{
@@ -311,12 +359,29 @@ function doorDetail(door){
   const wall=(p,q)=>line(p,{x:2*p.x-q.x,y:2*p.y-q.y},light?'#566d7d':'#93acbd',5);
   wall(a,b);wall(b,a);line(a,b,'#41596c',2);
   const end=door.vertical?World.mix(a,b,1-progress):at(door.leaf().b);
-  line(a,end,gold,4);dot(a,3,gold);
+  line(a,end,doorColor,4);dot(a,3,doorColor,doorColor);
   const bond=at(sim.bond);
   bondMarker(bond,sim.bond.radius*v.s);
   ctx.fillStyle=light?'#ffffff':'#101f2d';ctx.fillRect(width-166,height-165,156,20);
-  title({x:v.cx,y:height-154},'Door '+(d.i+1)+' · '+Math.round(progress*100)+'% open',gold);
+  title({x:v.cx,y:height-154},'Door '+(d.i+1)+' · '+Math.round(progress*100)+'% open',doorColor);
   ctx.restore();
+}
+const deckBounds=names.map((_,i)=>{
+  const points=tiles.filter(t=>!t.flat&&t.deck===i).flatMap(t=>t.v);
+  const xs=points.map(p=>p.x),zs=points.map(p=>p.z);
+  return {left:Math.max(...zs),right:Math.min(...zs),top:Math.min(...xs),bottom:Math.max(...xs)};
+});
+function constrainView(v){
+  const b=deckBounds[v.i],w=width/2,h=v.h/2;
+  // Keep a small gutter when reaching an edge. A dimension that already
+  // fits cannot be dragged, even if the other dimension still overflows.
+  const range=(lo,hi,size)=>zoom<=1||hi-lo<=2*size?[0,0]:
+    [Math.min(0,size-12-hi),Math.max(0,12-size-lo)];
+  const [x0,x1]=range((v.z-b.left)*v.s,(v.z-b.right)*v.s,w);
+  const [y0,y1]=range((b.top-v.x)*v.s,(b.bottom-v.x)*v.s,h);
+  v.limits={x0,x1,y0,y1};
+  v.cx=w+Math.max(x0,Math.min(x1,pan.x));
+  v.cy=v.top+h+Math.max(y0,Math.min(y1,pan.y));
 }
 function draw(){
   if(!width||!sim)return;
@@ -339,7 +404,7 @@ function draw(){
       v.x=sim.bond.x;v.z=sim.bond.z;
       v.s=zoom*Math.max(.38,Math.min(.62,width/1060,h/820));
     }
-    views.push(v);
+    constrainView(v);views.push(v);
     const at=p=>project(p,v),on=p=>tiles[p.t].deck===i;
     ctx.save();ctx.beginPath();ctx.rect(0,top,width,h);ctx.clip();
     line({x:0,y:top},{x:width,y:top},light?'#cad9df':'#273746');
@@ -366,8 +431,8 @@ function draw(){
       const a=at(d.a),b=at(d.b),moving=door.target!==door.position;
       if(door.position)line(a,b,'#547485',2);
       const end=door.vertical?World.mix(d.a,d.b,1-door.position/door.max):door.leaf().b;
-      line(a,at(end),moving?gold:door.position?'#8aa7b8':light?'#a66314':'#ffdca2',moving?4:3);
-      if(!door.vertical&&(moving||v.s>.65))dot(a,2.6,gold);
+      line(a,at(end),doorColor,moving?4:3);
+      if(!door.vertical&&(moving||v.s>.65))dot(a,2.6,doorColor,doorColor);
     }
     for(const id of exits){
       const p=pads[id];if(!on(p))continue;
@@ -498,7 +563,7 @@ function draw(){
       if(g.dead||!on(g)||!g.alertCause||sim.tick-g.alertTick>=45)continue;
       const q=at(g);
       if(q.x<0||q.x>width||q.y<top||q.y>top+h)continue;
-      const color=g.alertCause==='seen'?mint:gold;
+      const color=red;
       ctx.beginPath();ctx.arc(q.x,q.y,10,0,2*Math.PI);
       ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.stroke();
       const side=q.x<85?1:q.x>width-85?-1:q.x<width/2?-1:1;
@@ -525,6 +590,10 @@ function draw(){
     }
     ctx.restore();
     title({x:40,y:top+15},names[i].toUpperCase(),light?'#435f73':'#a1b7cc',10);
+  }
+  if(views.length){
+    pan.x=Math.min(Math.max(...views.map(v=>v.limits.x1)),Math.max(pan.x,Math.min(...views.map(v=>v.limits.x0))));
+    pan.y=Math.min(Math.max(...views.map(v=>v.limits.y1)),Math.max(pan.y,Math.min(...views.map(v=>v.limits.y0))));
   }
   const active=sim.bond.waiting||sim.doors.find(door=>door.target>door.position&&
     Math.abs(floorY(door.d)-floorY(sim.bond))<85&&dist(door.d,sim.bond)<100);
@@ -559,7 +628,8 @@ canvas.onpointermove=e=>{
       if(drag.stop!=null){
         run(false);drag.preview=position(e);
         if(!drag.preview.v)drag.preview={x:-20,y:-20};
-      }else pan={x:drag.pan.x+dx,y:drag.pan.y+dy};
+      }else if(zoom>1)pan={x:drag.pan.x+dx,y:drag.pan.y+dy};
+      else return;
       draw();
     }
     return;
@@ -579,7 +649,7 @@ canvas.onpointermove=e=>{
     tip.textContent=hit?hit.desc:door?'Door '+(door.d.i+1)+' · prop '+door.d.index+' · pad '+door.d.pad:
       object.model.replaceAll('_',' ')+' · prop '+object.index+(object.proxy?' · estimated':'');
   }
-  $('coords').textContent=p?'X '+Math.round(p.x)+' · Z '+Math.round(p.z)+' · Room '+tiles[p.t].room:'Scroll to zoom · Drag to pan';
+  $('coords').textContent=p?'X '+Math.round(p.x)+' · Z '+Math.round(p.z)+' · Room '+tiles[p.t].room:'Scroll to zoom · Zoom in to pan';
 };
 canvas.onpointerleave=()=>$('tooltip').hidden=true;
 canvas.onpointercancel=()=>{drag=null;draw();};

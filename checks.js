@@ -58,6 +58,19 @@ function checks(){
   for(const i of all)for(const j of all)connected(i,j,path(pads[i],pads[j]));
   const route=compile(example());
   const settings={seed:123,speed:6,limit:120,difficulty:'00A',jitter:0};
+  const schedule=compile([
+    {...recordRoute()[0],arrival:10,actions:[{type:'wait',seconds:1},{type:'quick'}]},
+    {...pads[143],arrival:14,actions:[],seconds:0}
+  ]);
+  const timed=new Simulation(schedule,settings),batchTimed=new Simulation(schedule,settings,false);
+  for(const s of [timed,batchTimed])while(!s.done&&s.finish==null)s.step();
+  assert(timed.legs[0].arrived===600&&timed.legs[1].depart===694&&timed.legs[1].ticks===146,
+    'arrival subtracts wait and watch transition');
+  assert(timed.legs[1].arrived===840&&timed.finish===batchTimed.finish,'arrival and batch agree');
+  const late=legTiming({arrival:10},620,100,6);
+  assert(late.late&&late.speed===6,'missed target falls back to auto');
+  assert(legTiming({arrival:11},600,660,6).speed===11&&legTiming({arrival:11},600,840,6).speed===14,
+    'speed calculation in units per tick');
   function trial(record,options={},plan=route){
     const s=new Simulation(plan,{...settings,...options},record);
     const positions=new Map();

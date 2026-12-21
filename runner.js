@@ -20,6 +20,7 @@ function restore(data){
   for(const s of data.route){
     if(!Number.isFinite(s.x)||!Number.isFinite(s.z)||!Number.isInteger(s.t)||!tiles[s.t]||
       !contains(tiles[s.t],s)||!duration(s.seconds)||!Array.isArray(s.actions))throw Error('Invalid waypoint');
+    if(s.arrival!=null&&!duration(s.arrival))throw Error('Invalid arrival time');
     for(const a of s.actions){
       if(a.onSight!=null&&(a.type!=='kill'||typeof a.onSight!=='boolean'))throw Error('Invalid approach shot');
       if(a.interval!=null&&(a.type!=='miss'||!Number.isInteger(a.interval)||a.interval<1||a.interval>60))throw Error('Invalid shot interval');
@@ -96,10 +97,15 @@ $('preset').onchange=$('demo').onclick=()=>{
 $('example').onclick=()=>loadRoute(example());
 $('burst').onchange=config;
 $('clear').onclick=()=>loadRoute([]);
+$('newRoute').onclick=()=>{
+  loadRoute([]);tab('editor');
+  $('follow').checked=false;fit(-1);
+  notice('Click the map to place waypoint 1.');
+};
 $('fit').onclick=()=>fit();
 $('tiles').onchange=$('vision').onchange=$('traffic').onchange=draw;
 for(const key of ['speed','jitter','seed','limit','difficulty','previous','intro'])$(key).onchange=update;
-$('roll').onclick=()=>{$('seed').value=(config().seed+1)%4294967295;replayBest=null;reset();};
+$('roll').onclick=()=>{$('seed').value=(config().seed+1)%4294967295;replayBest=null;reset();edit();};
 $('reset').onclick=reset;
 $('play').onclick=()=>{if(sim.done)reset();run(!playing);};
 $('step').onclick=()=>{run(false);sim.step();draw();status();};
@@ -167,7 +173,7 @@ function report(){
     '<br>Median '+seconds(median)+' · Mean '+seconds(mean)+'</p>'+
     (best?'<button id="fastest">▶ Replay fastest objective · Seed '+best.seed+'</button>':'');
   if(best)$('fastest').onclick=()=>replay(best.seed);
-  $('chart').replaceChildren();
+  $('chartAxis').replaceChildren();$('chart').replaceChildren();
   $('chart').style.height=n?'80px':'0';
   if(n){
     const min=Math.floor(a[0]),span=Math.max(1,Math.ceil(a.at(-1))-min);
@@ -179,7 +185,7 @@ function report(){
       bar.title=(min+span*i/16).toFixed(2)+'–'+(min+span*(i+1)/16).toFixed(2)+'s · '+v+' trials';
       $('chart').append(bar);
     });
-    $('summary').insertAdjacentHTML('beforeend','<div class="row"><em>'+min+'s</em><span class="flex"></span><em>'+(min+span)+'s</em></div>');
+    drawAxis($('chartAxis'),min,min+span);
   }
   hostageTables();
   const list=$('trials');list.innerHTML='<h3>Replay a trial</h3>';
@@ -217,7 +223,7 @@ $('start').onclick=async()=>{
   if(snapshot.settings.seed+n>4294967295)return notice('Select a smaller seed');
   replayBest=null;status();
   rows=[];busy=true;cancelled=false;
-  for(const id of ['trials','summary','chart','perHost'])$(id).replaceChildren();
+  for(const id of ['trials','summary','chart','chartAxis','perHost'])$(id).replaceChildren();
   $('chart').style.height='0';
   $('cancel').hidden=false;$('start').disabled=$('csv').disabled=$('pin').disabled=true;
   $('progress').value=0;
@@ -253,20 +259,77 @@ for(const id of hostageIds){
   for(const [field,title] of [['Escape','escape'],['Release','release'],['Travel','after release']])
     $('measure').add(new Option(h+' · '+title,h+field));
 }
+function drawAxis(axis,start,end,divisions=4){
+  axis.replaceChildren();
+  for(let i=0;i<=divisions;i++){
+    const tick=document.createElement('span');
+    tick.style.left=i/divisions*100+'%';
+    tick.textContent=+(start+(end-start)*i/divisions).toFixed(2)+(i===divisions?'s':'');
+    axis.append(tick);
+  }
+}
+function drawDistribution(chart,series,{start,end,step,peak},target){
+  chart.replaceChildren();
+  const axis=chart.nextElementSibling;
+  axis.replaceChildren();
+  if(!series.some(g=>g.n)){chart.textContent='No times recorded';return;}
+  series[0].bins.forEach((_,j)=>{
+    const bin=document.createElement('div');
+    bin.className='bin';
+    const range=seconds(start+step*j)+'–'+seconds(start+step*(j+1))+'s';
+    const counts=[];
+    series.forEach((g,i)=>{
+      const bar=document.createElement('span'),v=g.bins[j];
+      bar.style.height=v/g.total/peak*100+'%';
+      counts.push((series.length>1?(i?'Second ':'First '):'')+v+' / '+g.total+' ('+percent(v/g.total)+')');
+      bin.append(bar);
+    });
+    bin.title=range+' · '+counts.join(' · ');
+    chart.append(bin);
+  });
+  if(target>=start&&target<=end){
+    const line=document.createElement('i');
+    line.style.left=(target-start)/(end-start)*100+'%';line.title='Target '+target+'s';
+    chart.append(line);
+  }
+  drawAxis(axis,start,end,series.length===2&&innerWidth>=600?8:4);
+}
+let pair=[];
 function compareRoutes(){
   const target=clamp($('compareTarget').value),key=$('measure').value;
   targets[key]=target;
   $('compareTarget').value=target;
-  const {groups,start,end,step,peak}=distributions(comparisons.map(c=>c.times[key]),target);
+
   $('compare').textContent=comparisons.length?'Compare ('+comparisons.length+')':'Compare';
   $('compare').disabled=!comparisons.length;
   $('pinned').replaceChildren();
   if(!comparisons.length){$('comparison').close();return;}
+  const view=$('chartView');
+  view.options[1].disabled=comparisons.length<2;
+  if(comparisons.length<2)view.value='cards';
+  const paired=view.value==='paired';
+  $('pairPanel').hidden=!paired;
+  for(let i=0;i<2;i++){
+    if(!comparisons.includes(pair[i]))pair[i]=comparisons.find(c=>c!==pair[1-i]);
+    const select=$(i?'pairB':'pairA');
+    select.replaceChildren(...comparisons.map((c,j)=>new Option((j+1)+' · '+c.name,j)));
+    select.selectedIndex=comparisons.indexOf(pair[i]);
+    select.onchange=()=>{
+      const next=comparisons[select.selectedIndex];
+      if(next===pair[1-i])pair[1-i]=pair[i];
+      pair[i]=next;
+      compareRoutes();
+    };
+  }
+  const visible=paired?pair:comparisons;
+  const scale=distributions(visible.map(c=>c.times[key]),target);
+  const {groups,start,end,peak}=scale;
+  if(paired)drawDistribution($('pairChart'),groups,scale,target);
   $('compareNote').textContent=(key==='hostageWait'?'Zero means enough hostages escaped by route end. ':'')+
     (peak?'Shared scales · '+start+'–'+end+'s · 0–'+percent(peak)+' of all trials per bar. ':'No recorded times. ')+
     'IQR measures the spread of the middle 50% of recorded times.';
   groups.forEach((g,i)=>{
-    const c=comparisons[i],saved=c.plan,settings=saved.settings;
+    const c=visible[i],saved=c.plan,settings=saved.settings;
     const card=document.createElement('article');
     const cells=[['Recorded',g.n+' / '+g.total],['Min',seconds(g.min)],['P10',seconds(g.p10)],
       ['Median',seconds(g.median)],['IQR',seconds(g.iqr)],['Mean',seconds(g.mean)]];
@@ -280,30 +343,23 @@ function compareRoutes(){
     }
     card.innerHTML='<input aria-label="Comparison name" maxlength="80"><p></p>'+
       '<strong>'+percent(g.met/g.total)+' by '+target+'s</strong> · '+g.met+' / '+g.total+
-      '<div class="histogram"></div><div class="row"><em>'+start+'s</em><span class="flex"></span><em>'+end+'s</em></div>'+
+      (paired?'':'<div class="histogram"></div><div class="axis"></div>')+
       '<table>'+cells.map(([name,value])=>'<tr><th>'+name+'</th><td>'+value+'</td></tr>').join('')+'</table>'+
       '<div class="row"><button class="load">Load route</button><span class="flex"></span><button class="remove">Delete</button></div>';
     const name=card.querySelector('input');
-    name.value=c.name;name.oninput=()=>{c.name=name.value;};
+    name.value=c.name;name.oninput=()=>{
+      c.name=name.value;
+      const j=comparisons.indexOf(c);
+      for(const id of ['pairA','pairB'])$(id).options[j].text=(j+1)+' · '+c.name;
+    };
     card.querySelector('p').append(settings.difficulty+' · Seed '+settings.seed+' · Limit '+settings.limit+'s',document.createElement('br'),c.order);
-    const chart=card.querySelector('.histogram');
-    g.bins.forEach((v,j)=>{
-      const bar=document.createElement('span');
-      bar.style.height=(peak?v/g.total/peak*100:0)+'%';
-      bar.title=seconds(start+step*j)+'–'+seconds(start+step*(j+1))+'s · '+v+' trials ('+percent(v/g.total)+')';
-      chart.append(bar);
-    });
-    if(!g.n)chart.textContent='No times recorded';
-    else if(target>=start&&target<=end){
-      const line=document.createElement('i');
-      line.style.left=(target-start)/(end-start)*100+'%';line.title='Target '+target+'s';
-      chart.append(line);
-    }
+    if(!paired)drawDistribution(card.querySelector('.histogram'),[g],scale,target);
     card.querySelector('.load').onclick=()=>{$('comparison').close();restore(saved);tab('editor');};
-    card.querySelector('.remove').onclick=()=>{comparisons.splice(i,1);compareRoutes();};
+    card.querySelector('.remove').onclick=()=>{comparisons.splice(comparisons.indexOf(c),1);compareRoutes();};
     $('pinned').append(card);
   });
 }
+$('chartView').onchange=compareRoutes;
 $('measure').onchange=()=>{
   $('compareTarget').value=targets[$('measure').value]??targets.objective;
   compareRoutes();
@@ -320,6 +376,7 @@ $('pin').onclick=()=>{
     byFinish:rows.filter(r=>r.hostageWait===0).length/rows.length,
     boat:rows.some(r=>r.boat!=null),
     skipped:rows.filter(r=>r.skipped>0).length/rows.length});
+  if($('chartView').value==='paired')pair[1]=comparisons.at(-1);
   if(comparisons.length===1){
     for(const key in targets)delete targets[key];
     targets.hostageWait=0;

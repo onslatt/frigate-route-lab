@@ -7,7 +7,7 @@
   <div class="brand">
   <div>FRIGATE <small>ROUTE LAB</small></div></div>
   <button id="about" class="tag">Guide ⓘ</button>
-  <div class="presets"><label for="preset">Route preset</label><select id="preset"></select><button id="demo" title="Restore original stops and settings for this preset">Reload</button></div>
+  <div class="presets"><label for="preset">Route preset</label><select id="preset"></select><button id="demo" title="Restore original stops and settings for this preset">Reload</button><button id="newRoute">Create Custom Route</button></div>
   <label class="difficulty">Difficulty <select id="difficulty"><option>00A</option><option>SA</option></select></label>
   <button id="load">Import</button><input type="file" id="file" accept=".json" hidden>
   <button id="save">Save route</button><button id="batch" class="primary">▥ &nbsp; Run trials</button>
@@ -24,10 +24,10 @@
 <button id="fit" title="Reset zoom and pan">Fit</button>
 </div>
 <div class="view"><canvas id="map" aria-label="Interactive Frigate floor plans"></canvas>
-<div id="boat" role="status" hidden></div>
+
 <div id="tooltip" hidden></div><span id="notice"></span><output id="live" title="Noise stays with Bond's firing hand. On a shot, noise × 100 is the hearing radius in game units for a standard guard."></output>
 </div>
-<div class="legend"><button id="bondPalette" class="bond" aria-haspopup="dialog" title="Change Bond colour">Bond</button><span class="host">Hostage</span><span class="taker">◆ Taker</span><span class="guard">▲ Guard</span><span class="exit">◎ Exit</span><span>▰ Door</span><span>▱ Object</span><span class="flex"></span><span id="coords">Scroll to zoom · Drag to pan</span></div>
+<div class="legend"><button id="bondPalette" class="bond" aria-haspopup="dialog" title="Change Bond colour">Bond</button><span class="host">Hostage</span><span class="taker">◆ Taker</span><span class="guard">▲ Guard</span><span class="exit">◎ Exit</span><span class="door">▰ Door</span><span>▱ Object</span><span class="flex"></span><span id="boat" role="status" hidden></span><span id="coords">Scroll to zoom · Zoom in to pan</span></div>
 <div class="transport">
 <button id="reset" title="Restart">↺</button><button class="primary" id="play">▶ Play</button><button id="step" title="Advance two ticks">▸│</button>
 <select id="rate" aria-label="Playback speed"><option>0.25×</option><option>0.5×</option><option selected>1×</option><option>2×</option><option>4×</option><option>10×</option></select>
@@ -51,7 +51,7 @@
 <label>Limit · s <input id="limit" type="number" min="10" max="600" value="120"></label></div>
 <div class="row"><label>Pauses before route <input id="previous" type="number" min="0" max="6" value="0"></label>
 <label>Shots per new kill <input id="burst" type="number" min="1" max="50" step="1" value="3"></label></div>
-<p>Zero travel time uses the speed above. Pace varies per leg. Bond is invincible.</p></details>
+<p>Enter arrival targets in mission seconds. Blank uses travel time or the speed above. Pace varies per leg. Bond is invincible.</p></details>
 </section>
 <section id="logs" hidden><div id="status"></div><div id="events"></div></section>
 <section id="results" hidden>
@@ -59,7 +59,7 @@
 <div class="row"><label>Trials <input type="number" id="runs" min="1" max="10000" value="25"></label><label>Target · s <input type="number" id="target" min="0" max="600" step=".01" value="63"></label></div>
 <div class="row"><button class="primary" id="start">Run batch</button><button id="cancel" hidden>Stop</button></div>
 <progress id="progress" value="0"></progress><p id="batchState">Consecutive seeds, starting at the displayed seed.</p>
-<div id="summary"></div><div id="chart"></div>
+<div id="summary"></div><div id="chart"></div><div id="chartAxis" class="axis"></div>
 <div class="row"><button id="pin" disabled>Keep comparison</button><button id="compare" disabled>Compare</button><button id="csv" disabled>Export CSV</button></div>
 <div id="perHost"></div><div id="trials"></div>
 </section>
@@ -91,6 +91,11 @@
 <div class="row"><h2 id="compareTitle">Compare routes</h2><span class="flex"></span><form method="dialog"><button>Close</button></form></div>
 <div class="row"><label>Measure <select id="measure"><option value="objective">Hostage objective</option><option value="route">Route end</option><option value="hostageWait">Wait after route end</option></select></label>
 <label>Target · s <input id="compareTarget" type="number" min="0" max="600" step=".01"></label></div>
+<div class="row"><label>View <select id="chartView"><option value="cards">Side by side</option><option value="paired">Paired bars</option></select></label></div>
+<div id="pairPanel" hidden>
+<div class="pairKeys"><label>First <select id="pairA"></select></label><label>Second <select id="pairB"></select></label></div>
+<div id="pairChart" class="histogram"></div><div class="axis" id="pairAxis"></div>
+</div>
 <p id="compareNote"></p><div id="pinned"></div>
 <p>Edit a name to distinguish routes. Comparisons clear on reload.</p>
 </dialog>

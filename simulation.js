@@ -292,9 +292,19 @@ function example(order=[4,5,1,2,3,6]){
   const {x,z,t}=World.pads[176];
   return [...result,{x,z,t,seconds:0,actions:[]}];
 }
+// Mission ticks exclude frozen menu time. Arrival targets use the real
+// departure after all previous actions, independently for each trial.
+function legTiming(stop,depart,distance,autoSpeed){
+  const target=stop.arrival==null?null:stop.arrival*60;
+  const ticks=target==null?(stop.seconds*60||distance/autoSpeed):target-depart;
+  const late=target!=null&&ticks<=0;
+  const speed=ticks>0?distance/ticks:autoSpeed;
+  return {depart,distance,ticks,speed,late};
+}
 class Simulation {
   constructor(route,settings,record=true){
     this.route=route;this.cfg=settings;this.record=record;
+    if(record)this.legs=[];
     this.rng=new GERandom(settings.seed);
     this.execution=new GERandom((settings.seed^0xc5a31b47)>>>0);
     this.tick=0;this.clock=0;this.index=0;this.events=[];this.lines=[];
@@ -336,7 +346,13 @@ class Simulation {
       const path=World.path(this.bond,stop.points.at(-1),bondRadius);
       if(path.length)this.bond.path=path;
     }
-    this.speed=stop.seconds?stop.length/(60*stop.seconds):this.cfg.speed;
+    const distance=stop.arrival==null?stop.length:this.bond.path.reduce((d,p,i)=>
+      d+World.dist(p,this.bond.path[i-1]||this.bond),0);
+    const leg=legTiming(stop,this.tick,distance,this.cfg.speed);
+    if(this.record)this.legs.push(leg);
+    if(leg.late)this.log('Waypoint '+(this.index+1)+' target passed · using auto speed');
+    this.speed=leg.speed||this.cfg.speed;
+    this.holdUntil=stop.arrival!=null&&distance<1e-6?stop.arrival*60:0;
     if(this.cfg.jitter)this.speed*=1+this.cfg.jitter/100*(this.execution.next()/2147483648-1);
   }
   clearSight(a,b){
@@ -714,7 +730,9 @@ class Simulation {
         }else a.traveled=0;
       }
       // Bound swept steps even for manually specified, very short leg times.
-      const f=Math.min(1,budget/len,a.magic?1:12/len),p=World.mix(a,goal,f);
+      // Rounding on the last targeted step must not cost another update.
+      const reach=a===this.bond&&this.route[this.index]?.arrival!=null&&Math.abs(budget-len)<1e-7?len:budget;
+      const f=Math.min(1,reach/len,a.magic?1:12/len),p=World.mix(a,goal,f);
       if(a.id===-1||a.age==null){a.dx=(goal.x-a.x)/len;a.dz=(goal.z-a.z)/len;}
       p.t=f===1?goal.t:World.stepTile(a,p,goal);
       if(World.obstruction(a,p,a.radius)){
@@ -786,16 +804,19 @@ class Simulation {
   player(){
     const b=this.bond,stop=this.route[this.index];
     if(!stop)return;
+    if(this.tick<this.holdUntil)return;
     if(b.path.length)this.move(b,this.speed);
     const room=World.tiles[b.t].room;
     if(room!==boatRoom&&room!==rampRoom)this.leftBoat=true;
     if(this.leftBoat&&room===boatRoom){
+      if(this.record)this.legs[this.index].arrived=this.tick;
       this.boat=this.finish=this.tick;
       this.index=this.route.length;
       b.path=[];b.waiting=null;b.state='finished';
       this.log('Back in Boat at '+clockLabel(this.boat/60));
       return;
     }
+    if(this.record&&!b.path.length)this.legs[this.index].arrived??=this.tick;
     if(this.tick<this.ready)return;
     if(b.path.length){
       // Lead a floor burst so its last round lands at the stop. Keep moving
