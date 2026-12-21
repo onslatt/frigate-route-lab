@@ -1,0 +1,376 @@
+// Standalone regression checks. Open checks.html locally or under GitHub Pages.
+function checks(){
+  let count=0;
+  function assert(condition,message){if(!condition)throw Error(message);count++;}
+  const {tiles,pads,trace,path,exits}=World;
+  assert(tiles.length===1844&&stage.actors.length===47&&stage.doors.length===29,'stage counts');
+  assert(World.doors.length===22&&World.doors.every(d=>tiles[d.t].id===stage.doors[d.i][6]),'door room links');
+  assert(World.objects.length===64&&World.objects.filter(o=>!o.proxy).length===59,'prop placements');
+  for(const o of World.objects)assert(World.obstruction(o,o),'solid centre of '+o.model+' '+o.index);
+  for(const [from,to] of [[69,68],[157,131]]){
+    let start=pads[from];
+    for(const point of path(start,pads[to],bondRadius)){
+      assert(!World.doors.some(d=>[105,108].includes(d.index)&&World.crosses(start,point,d)),'no misplaced upper door');
+      start=point;
+    }
+  }
+  assert(!World.doors.some(d=>[105,108].includes(d.index)),'misaligned setups excluded from collision and drawing');
+  assert(World.doors.some(d=>d.index===107)&&World.doors.some(d=>d.index===103),'actual exterior doors retained');
+  assert(World.obstruction(pads[135],pads[83],bondRadius)?.model.startsWith('bridge_console'),'bridge console blocks shortcut');
+  for(const radius of [bondRadius,npcRadius]){
+    let start=pads[135];
+    const around=path(start,pads[83],radius);
+    assert(around.length>1,'console detour');
+    for(const p of around){
+      assert(World.walkable(start,p,radius),'clear detour segments');
+      start=p;
+    }
+  }
+  let rejected=false;
+  try{compile([{...pads[60],seconds:0,actions:[]}]);}catch(e){rejected=e.message.includes('overlaps');}
+  assert(rejected,'cannot place waypoint inside console');
+  assert(String(pairIds)==='1,9,15,22,20,28','pairing');
+  assert(String(stage.motion.guard)==='2700,24'&&String(stage.motion.hostage)==='2850,26','extracted run cycles');
+  for(const [id,pad] of stage.actors)assert(World.contains(tiles[pads[pad].t],pads[pad]),'spawn '+id);
+  // Independently emulate the 64-bit MIPS shifts in src/random.s.
+  for(const seed of [0,123,0x80000000,0xfffffffe]){
+    const rng=new GERandom(seed),u=x=>BigInt.asUintN(64,x);
+    let s=BigInt(seed)+1n;
+    for(let i=0;i<512;i++){
+      const v=((u(s<<63n)>>31n)|(u(s<<31n)>>32n))^(u(s<<44n)>>32n);
+      s=v^((v>>20n)&4095n);
+      assert(rng.next()===Number(s&4294967295n)&&rng.state===Number(s),'RNG '+seed+' '+i);
+    }
+  }
+  const bytes=Array.from({length:256},(_,i)=>i);
+  assert(exits.map(id=>bytes.filter(b=>destination(b)===id).length).join()==='41,40,40,40,40,55','selector');
+  assert(exits.map(id=>bytes.filter(b=>b<=220&&destination(b,true)===id).length).join()==='0,81,40,40,40,20','resume selector');
+  function connected(from,to,points){
+    assert(points.length&&points.at(-1).t===pads[to].t&&points.every((p,i)=>World.walkable(points[i-1]||pads[from],p,npcRadius)),
+      'disconnected '+from+' to '+to);
+  }
+  for(const h of hostageIds)for(const id of exits)connected(h,id,World.escapePath(pads[h],id));
+  const all=[176,...hostageIds,...pairIds];
+  for(let i=0;i<108;i++)for(let j=0;j<108;j++){
+    const r=World.waypointRoute(i,j);
+    assert(r[0]===i&&r.at(-1)===j&&r.slice(1).every((node,k)=>stage.paths[r[k]].includes(node)),'navigation graph');
+  }
+  for(const i of all)for(const j of all)connected(i,j,path(pads[i],pads[j]));
+  const route=compile(example());
+  const settings={seed:123,speed:6,limit:120,difficulty:'00A',jitter:0};
+  function trial(record,options={},plan=route){
+    const s=new Simulation(plan,{...settings,...options},record);
+    const positions=new Map();
+    while(!s.done){
+      s.step();
+      if(record)for(const a of s.bodies){
+        assert(World.contains(tiles[a.t],a),'off tile '+a.id+' at '+s.tick);
+        const old=positions.get(a.id);
+        if(old&&old.x===a.x&&old.z===a.z&&old.t===a.t)continue;
+        assert(!World.obstruction(a,a,a.radius),'inside prop '+a.id+' at '+s.tick);
+        if(a===s.bond)assert(World.walkable(a,a,bondRadius),'Bond wall clearance at '+s.tick);
+        positions.set(a.id,{x:a.x,z:a.z,t:a.t});
+      }
+    }
+    return s;
+  }
+  for(const difficulty of ['SA','00A']){
+    const s=trial(true,{difficulty}),fast=trial(false,{difficulty});
+    assert(JSON.stringify(s.result())===JSON.stringify(fast.result()),'fast/replay parity');
+    const times=s.hostages.map(h=>h.escape).sort((a,b)=>a-b);
+    assert(s.objective!=null&&s.objective===times[difficulty==='SA'?3:4],'threshold');
+    assert(s.hostages.every(h=>h.escape>h.release&&h.release>s.actor[h.partner].shot),'event order');
+    assert(s.hits>0&&s.events.some(e=>e.message.includes('alerted')),'guards');
+    assert(s.events.some(e=>e.message.includes('Opening door')),'doors');
+  }
+  const fail=example([4]);fail[0].actions=[{type:'wait',seconds:4},{type:'kill',id:22,part:'head'}];
+  assert(trial(false,{},compile(fail)).actor[49].dead,'taker deadline');
+  const preset=compile(recordRoute()),video=trial(true,{},preset),row=video.result();
+  const crossing=preset[11].points;
+  assert(crossing.some((p,i)=>i&&p.x<140&&crossing[i-1].x>140&&
+    Math.abs(World.mix(p,crossing[i-1],(140-p.x)/(crossing[i-1].x-p.x)).z+1127)<.01),
+    'path crosses the centre of the two pipes');
+  function checkApproach(s){
+    const first=s.events.find(e=>e.message==='T4 spotted Bond');
+    assert(first&&first.time===s.result().H4FirstHit&&first.time<s.events.find(e=>e.message==='Waypoint 6').time,
+      'shoot T4 on sight during the approach');
+  }
+  checkApproach(video);
+  for(const h of video.hostages.filter(h=>h.release!=null)){
+    const g=video.actor[h.partner];
+    assert(g.animEnd>g.shot&&g.fadeStart===g.animEnd+dt&&g.remove===g.fadeStart+90&&
+      g.remove<=h.release&&h.release-g.remove<surrenderTicks&&(h.release-dt)%18===0,
+      'taker animation, fade and release '+g.id);
+    assert(destination(h.firstRoll)===h.firstPad,'first destination byte '+h.id);
+  }
+  // A moving guard can leave a scripted firing lane before Bond arrives.
+  function checkBursts(path,result,shots,kills,skippedIds){
+    const actions=path.flatMap(stop=>stop.actions);
+    const planned=actions.filter(a=>['kill','miss'].includes(a.type));
+    const skipped=planned.filter(a=>a.type==='kill'&&skippedIds.includes(a.id));
+    const rounds=xs=>xs.reduce((n,a)=>n+defaultShots(a),0);
+    assert(rounds(planned)===shots&&planned.filter(a=>a.type==='kill').length===kills,'planned video totals');
+    assert(result.skipped===skippedIds.length&&result.kills===kills-skippedIds.length&&
+      result.shots===shots-rounds(skipped),'seed 123 live burst totals');
+  }
+  assert(video.index===24&&row.route===3732/60,'reference route and return time');
+  for(const [from,to] of [[11,30],[30,11]]){
+    const shot=new Simulation([],settings);
+    Object.assign(shot.bond,pads[from]);
+    assert(tiles[pads[from].t].deck!==tiles[pads[to].t].deck&&
+      shot.fire({type:'kill',id:to,shots:1},1)&&shot.actor[to].dead,'shot across linked decks '+from);
+  }
+  checkBursts(preset,row,41,9,[11,10,8]);
+  assert(!video.actor[11].dead&&!video.actor[10].dead,'return corridor guards moved out of sight');
+  assert(row.engine<row.bug&&row.bug<row.bridge&&row.bridge<row.route,'video devices');
+  assert(row.H5Shot<row.H4Shot&&row.H4Shot<row.H2Shot&&row.H2Shot<row.H3Shot&&
+    row.H3Shot<row.H1Shot&&row.H6Shot===null,'video taker order');
+  assert(row.heard>0&&row.doorWait>0&&row.H5FirstHit<row.H5Shot,'burst, noise and door metrics');
+  assert(Math.abs(row.H1Travel-(row.H1Escape-row.H1Release))<1e-9&&row.H6Travel===null,'travel starts at release');
+  assert(row.H1Detour>0&&row.H1Blocked>0&&row.H1GuardBlock<=row.H1Traffic&&
+    Math.abs(row.H1Traffic-row.H1Blocked-row.H1PadRetry-row.H1Detour)<1e-9,'traffic components');
+  const ranked=stats([11,10,9,8,7,6,5,4,3,2,1,null]);
+  assert(ranked.n===11&&ranked.min===1&&ranked.p10===2&&ranked.mean===6&&ranked.median===6,'nearest-rank P10');
+  assert(stats([null]).p10===null&&stats([0]).min===0&&stats([3]).p10===3,'empty and singleton samples');
+  const chart=distributions([[12,17,null],[13,17],[]],13,5);
+  assert(readyByDisplay([{route:63.99,objective:63},{route:64,objective:63},{route:62,objective:64},
+    {route:62,objective:null},{route:null,objective:55},{route:62,objective:63.99}],63)===2&&
+    clockLabel(63)==='1:03'&&percent(.0001)==='0.01%','whole-second display and missing times');
+  assert(Math.abs(row.hostageWait-(row.objective-row.route))<1e-8,'waiting after boat return');
+  assert(chart.start===12&&chart.end===17&&chart.peak===.5&&chart.groups[0].bins.join()==='1,0,0,0,1'&&
+    chart.groups[1].bins.join()==='0,1,0,0,1'&&chart.groups[0].total===3&&chart.groups[1].met===1&&
+    chart.groups[2].iqr===null,'shared scales, inclusive target, empty and incomplete batches');
+  const samples=[
+    {...row,seed:0,H1Release:10,H1Escape:20,H1Travel:10},
+    {...row,seed:1,H1Release:30,H1Escape:38,H1Travel:8},
+    {...row,seed:2,H1Release:12,H1Escape:null,H1Travel:null,H1Traffic:100}
+  ];
+  const timing=hostageStats(samples,'H1');
+  assert(timing.first===0&&timing.quickest===1&&timing.times.min===20&&timing.travel.min===8,'different fastest seeds');
+  assert(timing.gap===1&&timing.traffic===row.H1Traffic&&timing.travel.n===2,'completed escapes only');
+  const empty=hostageStats(samples,'H6');
+  assert(empty.gap===null&&empty.traffic===null&&empty.first===null,'unreleased hostage');
+  const csv=batchCSV(samples).split('\r\n').map(line=>line.split(','));
+  const column=field=>csv.slice(1).map(line=>line[csv[0].indexOf(field)]).join(',');
+  assert(column('H1BestTravel')==='8,8,8'&&column('H1Gap')==='2,0,'&&column('H6Gap')===',,','batch CSV gaps');
+  assert(JSON.stringify(row)===JSON.stringify(trial(false,{},preset).result()),'video replay parity');
+  for(const [key,shots,kills,order] of [
+    ['engine',47,9,'56231'],['fast00',43,16,'54231'],
+    ['aceSA',37,10,'32541'],['introSA',62,14,'13254']
+  ]){
+    const spec=presets[key],path=compile(recordRoute(key));
+    const run=trial(true,spec,path),result=run.result();
+    if(key==='fast00')checkApproach(run);
+    assert(JSON.stringify(result)===JSON.stringify(trial(false,spec,path).result()),key+' replay parity');
+    assert(result.route!=null&&Math.abs(result.route-spec.target)<3,key+' boat return');
+    checkBursts(path,result,shots,kills,{fast00:[33,11],aceSA:[31]}[key]||[]);
+    if(key==='engine')assert(result.H1PadRetry>0&&result.H1GuardBlock>0&&
+      Math.abs(result.H1Traffic-result.H1Blocked-result.H1PadRetry-result.H1Detour)<1e-9,
+      'discarded magic progress, guard delay and walking time');
+    const takers=pairIds.map(id=>run.actor[id]).filter(g=>g.dead).sort((a,b)=>a.shot-b.shot);
+    assert(takers.map(g=>label(g.id)[1]).join('')===order,key+' taker order');
+    assert(result.bug>0&&result.engine>0&&Math.max(result.bug,result.engine)<result.bridge&&
+      result.bridge<result.route&&(result.engine<result.bug)===(spec.difficulty==='00A'),key+' gadgets');
+    if(spec.intro){
+      assert(result.H1FirstHit===0&&result.H1Shot>result.bug&&result.H1Release>result.H1Shot&&
+        result.H1Shot<result.H3Shot,'intro first hit and corridor kill');
+      const initial=new Simulation(path,{...settings,...spec});
+      assert(initial.actor[1].ai===2&&initial.hostages[0].state==='captive','intro wound keeps H1 captive');
+      assert(initial.heard===0&&initial.witnessAlerts===2&&[0,2].every(id=>initial.actor[id].state==='alert'&&
+        initial.events.some(e=>e.message==='G'+id+' saw T1 get shot')),'intro witnesses respond without sound');
+    }
+  }
+  assert(defaultShots({type:'kill'})===3&&defaultShots({type:'miss'})===1,'legacy shot defaults');
+  const scene=new Simulation([],settings),victim=scene.actor[1];
+  const observers=scene.people.filter(g=>g.ai===2).slice(0,5);
+  scene.people=[victim,...observers];
+  Object.assign(victim,pads[73],{notifyIndex:0,dead:true});
+  for(const g of observers)Object.assign(g,pads[138]);
+  const face=(g,sign=1)=>{
+    const len=World.dist(g,victim);
+    g.dx=sign*(victim.x-g.x)/len;g.dz=sign*(victim.z-g.z)/len;
+  };
+  observers.forEach(g=>face(g));
+  scene.notifyWitnesses(victim);
+  assert(scene.witnessAlerts===0&&victim.notifyIndex===4,'closed door obscures victim, four slots per scan');
+  scene.doors=[];face(observers[3],-1);scene.notifyWitnesses(victim);
+  assert(scene.witnessAlerts===1&&observers[3].state==='idle'&&observers[4].state==='alert'&&
+    observers[4].sawDeath===scene.tick&&victim.notifyIndex===null,'death witness, behind guard and scan continuation');
+  const injury=new Simulation([],settings),taker=injury.actor[1],captive=injury.actor[44];
+  const twoShots={type:'kill',id:1,shots:2,part:'chest'};
+  injury.visible=()=>true;
+  injury.tick=2;injury.fire(twoShots,1);
+  injury.visible=()=>false;
+  injury.tick=6;injury.fire(twoShots,2);
+  assert(taker.ai===2&&!taker.dead&&taker.state==='alert'&&captive.state==='captive',
+    'an interrupted burst leaves a wounded taker active and the hostage captive');
+  const cadence=new Simulation([],settings),idle=cadence.actor[0];
+  cadence.sees=()=>false;
+  cadence.tick=dt;cadence.guard(idle);
+  const before=cadence.rng.draws;
+  assert([16,18,20].includes(idle.next-dt),'standing guard random sleep');
+  cadence.tick=idle.next-dt;cadence.guard(idle);
+  assert(cadence.rng.draws===before,'no extra idle rolls while asleep');
+  cadence.tick+=dt;cadence.guard(idle);
+  assert(cadence.rng.draws>before,'standing guard wakes for next action');
+  // Isolate hearing from sight and near misses. The second Phantom round reaches the listener.
+  const noise=new Simulation([],settings);
+  const listener=noise.people.find(g=>g.ai===2),deaf=noise.people.find(g=>g.ai===5);
+  noise.people=[listener,deaf];noise.visible=()=>false;
+  for(const g of noise.people)Object.assign(g,pads[176],{x:noise.bond.x+220});
+  noise.item='Phantom';noise.noise=sound.Phantom[0];
+  const burst={type:'miss',shots:2};
+  noise.fire(burst,1);
+  assert(noise.heard===0&&listener.state==='idle','outside first sound radius');
+  noise.fire(burst,2);
+  assert(noise.heard===1&&listener.state==='alert'&&deaf.state==='idle','weapon hearing and AI list');
+  assert(stage.actors.every(a=>a[4]===1),'Frigate hearing multipliers');
+  assert(Math.abs(handNoise(1,'PP7',true)-(3-2/60))<1e-6,'decay before hearing');
+  assert(handNoise(8,'D5K',false)>7&&handNoise(8,'D5K',true)<7,'cap only when firing');
+  assert(handNoise(1,'PP7',false)===1&&handNoise(0,'D5K',false)===0,'weapon noise floors');
+  const vertical=new Simulation([],settings),ear=vertical.actor[0],shot={type:'miss',mode:'floor'};
+  vertical.people=[ear];vertical.visible=()=>false;
+  Object.assign(vertical.bond,pads[171],{x:ear.x,z:ear.z});
+  vertical.item='PP7';vertical.noise=1;vertical.fire(shot,1);
+  assert(ear.state==='idle'&&hearingDistance(vertical.bond,ear)>vertical.noise*100,'vertical separation rejects shot');
+  ear.hearing=.5;vertical.fire(shot,1);
+  assert(ear.state==='idle','reduced hearing scale');
+  ear.hearing=1;vertical.fire(shot,1);
+  assert(ear.state==='alert'&&ear.lastSeen==null&&ear.target.t===pads[171].t,'sound locates Bond without line of sight');
+  // A new sound must not replace the destination at the next pursuit update.
+  const chase=new Simulation([],settings),guard=chase.actor[0];
+  chase.people=[guard];chase.tick=30;chase.remember(guard);
+  const original=guard.target,steps=[pads[81]],next=90;
+  Object.assign(guard,{state:'chasing',path:steps,pursuing:original,segment:steps[0],next});
+  Object.assign(chase.bond,pads[171]);chase.tick=32;chase.alert(guard,true);
+  assert(guard.target.t===pads[171].t&&guard.pursuing===original&&guard.path===steps&&
+    guard.segment===steps[0]&&guard.next===next&&guard.lastSeen===30&&guard.lastHeard===32,
+    'heard shot preserves active pursuit');
+  // A long, clear line on the exterior deck. Check before next, in magic mode.
+  Object.assign(guard,pads[143],{magic:true,traveled:32});
+  Object.assign(chase.bond,pads[144]);
+  assert(World.dist(guard,chase.bond)>520&&chase.tick<guard.next,'long-range sight test setup');
+  chase.guard(guard);
+  assert(guard.state==='firing'&&chase.hits===1&&!guard.path.length&&!guard.magic&&!guard.segment&&
+    !guard.traveled&&World.dist(guard,pads[143])===0,'sighting interrupts pursuit before movement');
+  Object.assign(chase.bond,pads[73]);
+  chase.tick=guard.next-2;chase.guard(guard);
+  assert(guard.state==='firing'&&chase.hits===1,'finish attack before chasing');
+  chase.tick=guard.next;chase.guard(guard);
+  assert(guard.state==='chasing'&&guard.path.length&&guard.pursuing.t===pads[73].t&&
+    chase.hits===1,'lost sight resumes pursuit');
+  guard.path=[];Object.assign(chase.bond,pads[100]);chase.tick+=dt;
+  chase.alert(guard,true);chase.guard(guard);
+  assert(guard.pursuing.t===pads[100].t&&guard.lastSeen===32,'stopped guard investigates a new sound');
+  const menuRoute=example([]);
+  menuRoute[0].actions=[{type:'miss',mode:'floor',shots:3},{type:'equip',item:'Defuser',ticks:0,seconds:.5}];
+  const menuSim=new Simulation(compile(menuRoute),settings,false);
+  while(!menuSim.menu&&!menuSim.done)menuSim.step();
+  const residual=menuSim.noise;
+  menuSim.step();
+  assert(menuSim.item==='Defuser'&&menuSim.pause>0&&menuSim.noise===residual&&residual>0,'watch keeps hand noise while frozen');
+  while(menuSim.pause)menuSim.step();
+  menuSim.step();
+  assert(menuSim.noise>0&&menuSim.noise<residual,'noise continues decaying with defuser');
+  // Compare the same approach and stop time with and without the four PP7 shots.
+  const lure=new Simulation(preset,settings),quietRoute=recordRoute();
+  quietRoute[0].actions.splice(0,2,{type:'wait',seconds:shotInterval('PP7')/60});
+  const quiet=new Simulation(compile(quietRoute),settings,false),origins=[];
+  while(lure.shots<4&&!lure.done){
+    const count=lure.shots;lure.step();
+    if(lure.shots>count){
+      origins.push(lure.bond.x);
+      if(lure.shots<4)assert(lure.heard===0,'bridge out of range before fourth shot');
+    }
+  }
+  assert(origins.length===4&&new Set(origins).size===4&&Math.abs(lure.noise-8.3725)<.001,'moving burst and PP7 buildup');
+  for(const id of [0,2]){
+    const g=lure.actor[id];
+    assert(g.lastHeard===lure.tick&&!g.lastSeen&&g.target.t===preset[0].t&&World.dist(g.target,preset[0])<.01,
+      'bridge guard hears fourth PP7 round '+id);
+  }
+  while(lure.item==='PP7'&&!lure.done)lure.step();
+  assert(lure.noise>7&&lure.noise<8.3726,'PP7 noise carries into D5K');
+  while(lure.tick<360)lure.step();
+  assert([0,2].every(id=>lure.actor[id].state==='chasing'),'guards investigate shot');
+  for(const test of [lure,quiet])while(test.index<20&&!test.done)test.step();
+  assert([lure,quiet].every(s=>s.index===20),'both controls reach bridge approach');
+  for(const id of [0,2]){
+    assert(World.dist(lure.actor[id],pads[id])>250,'lured away before bridge return '+id);
+    assert(quiet.actor[id].state==='idle'&&World.dist(quiet.actor[id],pads[id])===0,'quiet control stays on bridge '+id);
+  }
+  // Cross the first upper door in one deliberately excessive movement budget.
+  for(const [start,end] of [[138,73],[73,138]]){
+    const room=new Simulation([],settings),door=room.doors.find(d=>d.d.i===15),player=room.bond;
+    room.bodies=[player];Object.assign(player,pads[start]);player.path=[pads[end]];
+    room.move(player,999);
+    assert(player.waiting===door&&door.position===0&&door.blocks(player,pads[end]),'closed door holds Bond');
+    for(let i=0;i<25;i++){
+      room.tick+=dt;door.update(room.tick,room.bodies);room.move(player,999);
+      if(!door.clear(player.radius))assert((player.z-door.d.z)*(pads[start].z-door.d.z)>0,'no early crossing');
+      if(i===5)assert(door.position>0&&door.position<door.max&&
+        (door.leaf().b.z-door.d.z)*(pads[end].z-door.d.z)>0,'leaf swings away from player');
+    }
+    assert(!player.path.length&&room.doorWait>0&&door.position===door.max,'cross after clearance');
+    door.update(door.closeAt+dt,[{...player,...door.d}]);
+    assert(door.target===door.max,'occupied door remains open');
+    room.tick=door.closeAt;
+    for(let i=0;i<25;i++)door.update(room.tick+=dt,[]);
+    assert(door.position===0,'unoccupied door closes');
+  }
+  const shutter=video.doors.find(d=>d.vertical);
+  assert(shutter.vertical&&shutter.perim>0&&shutter.perim<shutter.max,'shutter setup');
+  const watch=example([]);watch[0].actions=[{type:'equip',item:'PP7',seconds:2},{type:'miss'},{type:'kill',id:1,part:'head'}];
+  const s=trial(false,{},compile(watch));
+  assert(s.clock-s.tick===120&&s.missed===1&&!s.actor[1].dead,'pause, miss and blocked target');
+  assert(s.watchTime===218&&s.tick>=218,'watch transitions advance mission time');
+  const pauses=example([]);
+  pauses[0].actions=[{type:'quick'},{type:'equip',item:'Defuser',seconds:.5}];
+  const quick=trial(false,{},compile(pauses));
+  assert(quick.watchTime===34+204&&quick.clock-quick.tick===30&&quick.item==='Defuser','quick pause and menu');
+  assert(transition({type:'equip'},7)===145&&trial(false,{previous:6},compile(pauses)).watchTime===34+146,'watch speed cap');
+  const isolated=new Simulation([],settings),h=isolated.actor[44];
+  h.state='running';h.pad=0x91;h.path=World.escapePath(h,h.pad);h.startTravel=true;
+  while(!h.escape&&isolated.tick<600){isolated.tick+=dt;isolated.hostage(h);}
+  assert(h.magic&&h.escape&&h.x===93&&h.z===-560&&!trace(h,pads[0x91]),'H1 through-wall escape');
+  assert(!inEscapeRange({...h,arrivalY:159}),'vertical distance matters');
+  assert(!inEscapeRange({...h,x:pads[145].x+500*scale+.001,z:pads[145].z}),'outside radius');
+  const crowd=new Simulation([],settings),a=crowd.actor[44],b=crowd.actor[0];
+  assert(crowd.people.every(p=>p.radius===20*scale)&&crowd.bond.radius===30*scale,'collision radii');
+  const pass=new Simulation([],settings),player=pass.bond,standing=pass.actor[0];
+  Object.assign(player,pads[79]);Object.assign(standing,pads[78]);
+  pass.doors=[];pass.bodies=[player,standing];player.path=[pads[78]];pass.move(player,100);
+  assert(!player.path.length&&World.dist(player,standing)===0&&!pass.detours,'Bond passes a guard without changing route');
+  Object.assign(player,pads[143]);Object.assign(standing,pads[144]);player.path=[pads[144]];
+  pass.tick=60;
+  while(player.bump!==pass.tick&&pass.tick<300){pass.tick+=dt;pass.move(player,6);}
+  assert(player.bump===pass.tick&&player.path[0]===pads[144]&&
+    World.dist(player,pads[143])+World.dist(player,standing)>World.dist(pads[143],standing)+.1,'brief sidestep');
+  Object.assign(a,pads[79]);Object.assign(b,pads[78]);b.magic=true;a.path=[pads[78]];
+  crowd.tick=240;
+  crowd.move(a,100);
+  assert(!a.magic&&a.contests===1&&a.z===pads[79].z&&a.path[0]===pads[78],'blocked by unloaded occupant');
+  assert(a.traffic.retry===dt&&a.traffic.guards===dt&&a.traffic.blocked===0,'one rejected landing');
+  crowd.tick+=2;crowd.move(a,2.55);
+  assert(!a.magic&&a.z<pads[79].z&&a.z>pads[78].z,'walking after failed teleport');
+  for(let i=0;i<40;i++){
+    crowd.tick+=2;crowd.move(a,2.55);
+    assert(World.dist(a,b)>=40*scale,'no overlap after waiting');
+  }
+  const clear=new Simulation([],settings),walker=clear.actor[44];
+  Object.assign(walker,pads[79]);walker.path=[pads[78]];clear.tick=240;clear.move(walker,100);
+  assert(walker.magic&&walker.z===pads[78].z&&!walker.contests,'uncontested magic arrival');
+  assert(Object.values(walker.traffic).every(v=>v===0),'uncontested arrival is free');
+  const devices=new Simulation([],settings);
+  for(const key of ['bridge','engine','heli']){
+    const action=key==='heli'?{type:'bug'}:{type:'defuse',target:key};
+    devices.item='PP7';Object.assign(devices.bond,gadgets[key]);devices.gadget(action);
+    assert(devices.gadgets[key]==null,'wrong item');
+    devices.item=key==='heli'?'Tracker':'Defuser';devices.tick+=60;devices.gadget(action);
+    assert(devices.gadgets[key]===devices.tick,'gadget '+key);
+  }
+  assert(devices.result().bug===3&&devices.result().bridge===1&&devices.result().engine===2,'CSV gadget times');
+  const batch=Array.from({length:12},(_,seed)=>trial(false,{seed}).result().objective);
+  assert(new Set(batch).size>1,'variation across seeds');
+  return count+' checks passed. Model consistency only. No emulator comparison.';
+}

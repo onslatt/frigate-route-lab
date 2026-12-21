@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frigate · Route lab</title><link rel="stylesheet" href="style.css">
+</head><body>
+<header>
+  <div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 2 30 19 25 32H11L6 19Z M18 3V33 M7 19H29 M10 24H26"/></svg>
+  <div>FRIGATE <small>ROUTE LAB</small></div></div>
+  <button id="about" class="tag">Guide ⓘ</button>
+  <div class="flex"></div><label>Difficulty <select id="difficulty"><option>00A</option><option>SA</option></select></label>
+  <button id="load">Import</button><input type="file" id="file" accept=".json" hidden>
+  <button id="save">Save route</button><button id="batch" class="primary">▥ &nbsp; Run trials</button>
+</header>
+<main>
+<section class="workspace">
+<div class="bar">
+<div id="decks" class="group"></div><span class="flex"></span>
+<label title="Show only Bond’s current deck"><input id="follow" type="checkbox"> Follow Bond</label>
+<label><input id="tiles" type="checkbox"> Tiles</label>
+<label title="Show clear shots from the selected stop to guards at their current positions"><input id="vision" type="checkbox"> Sight</label>
+<label title="Show collision circles, offscreen paths, blocked pads and hearing alerts"><input id="traffic" type="checkbox" checked> Traffic</label>
+<button id="fit" title="Reset zoom and pan">Fit</button>
+</div>
+<div class="view"><canvas id="map" aria-label="Interactive Frigate floor plans"></canvas>
+<div id="tooltip" hidden></div><span id="notice"></span><output id="live" title="Noise stays with Bond's firing hand. On a shot, noise × 100 is the hearing radius in game units for a standard guard."></output>
+</div>
+<div class="legend"><label class="bond" title="Change Bond colour"><input id="bondColor" type="color" value="#b1e943" aria-label="Bond colour">Bond</label><span class="host">● Hostage</span><span class="taker">◆ Taker</span><span class="guard">▲ Guard</span><span class="exit">◎ Exit</span><span>▰ Door</span><span>▱ Object</span><span class="flex"></span><span id="coords">Scroll to zoom · Drag to pan</span></div>
+<div class="transport">
+<button id="reset" title="Restart">↺</button><button class="primary" id="play">▶ Play</button><button id="step" title="Advance two ticks">▸│</button>
+<select id="rate" aria-label="Playback speed"><option>0.25×</option><option selected>1×</option><option>2×</option><option>4×</option><option>10×</option></select>
+<output id="time">0.00 s</output><input type="range" id="seek" min="0" max="120" value="0" step=".1" aria-label="Seek in seconds">
+<label>Seed <input id="seed" type="number" value="123" min="0" max="4294967294"></label><button id="roll" title="Next seed">+1</button>
+</div>
+<div class="strip" id="tracker"></div>
+</section>
+<aside>
+<div class="tabs"><button id="routeTab" class="on">Route</button><button id="logTab">Event log</button><button id="statsTab">Results</button></div>
+<div class="scroll">
+<section id="editor">
+<div class="row"><label for="preset">Preset</label><select id="preset"></select><button id="demo" title="Restore original stops and settings for this preset">Reload</button></div>
+<div class="row"><strong id="count"></strong><span class="flex"></span><button id="example">All six</button><button id="clear">Clear</button></div>
+<label><input type="checkbox" id="intro"> T1 wounded in intro · pursues Bond</label>
+<p id="help">Click to add a stop. Drag to move it. Click a guard to target it. Shift-click under a marker.</p>
+<div id="stops"></div>
+<div id="edit"></div>
+<details><summary>Run settings</summary>
+<div class="row"><label>Speed · units/tick <input id="speed" type="number" min="1" max="12" step=".1" value="6"></label>
+<label>Pace ± % <input id="jitter" type="number" min="0" max="40" value="0"></label>
+<label>Limit · s <input id="limit" type="number" min="10" max="600" value="120"></label></div>
+<div class="row"><label>Pauses before route <input id="previous" type="number" min="0" max="6" value="0"></label>
+<label>Shots per new kill <input id="burst" type="number" min="1" max="50" step="1" value="3"></label></div>
+<p>Zero travel time uses the speed above. Pace varies per leg. Bond is invincible.</p></details>
+</section>
+<section id="logs" hidden><div id="status"></div><div id="events"></div></section>
+<section id="results" hidden>
+<h2>Escape distribution</h2><p>Mission seconds to the fourth escape on SA or fifth on 00A. Model estimates only.</p>
+<div class="row"><label>Trials <input type="number" id="runs" min="1" max="10000" value="25"></label><label>Target · s <input type="number" id="target" min="0" max="600" step=".01" value="63"></label></div>
+<div class="row"><button class="primary" id="start">Run batch</button><button id="cancel" hidden>Stop</button></div>
+<progress id="progress" value="0"></progress><p id="batchState">Consecutive seeds, starting at the displayed seed.</p>
+<div id="summary"></div><div id="chart"></div>
+<div class="row"><button id="pin" disabled>Keep comparison</button><button id="compare" disabled>Compare</button><button id="csv" disabled>Export CSV</button></div>
+<div id="perHost"></div><div id="trials"></div>
+</section>
+</div></aside>
+</main>
+<dialog id="saveDialog"><form id="saveForm"><h2>Save route</h2>
+<label>File name <input id="filename" required maxlength="120" value="frigate-route"></label> .json
+<div class="row"><button type="button" id="saveCancel">Cancel</button><button class="primary">Download</button></div>
+</form></dialog>
+<dialog id="timingInfo" aria-labelledby="timingTitle"><h2 id="timingTitle">Hostage times</h2>
+<p><b>Min</b> is the earliest escape. <b>P10</b> is the cutoff for the fastest 10% of escapes. Click a highlighted time to replay it.</p>
+<p><b>Best</b> is the shortest trip after release. <b>Avg gap</b> is the mean time lost against that trip, including differences in exit choice.</p>
+<p><b>Traffic</b> estimates time blocked, lost at occupied pads or spent detouring. Guards are part of that total. Only completed escapes count.</p>
+<form method="dialog"><button class="primary">Close</button></form></dialog>
+<dialog id="info"><h2>Route lab guide</h2>
+<p><b>Goal</b> · Four escapes on SA, five on 00A. Bombs and the bug are tracked separately.</p>
+<p><b>Targets</b> · 63s checks escapes by 63.00. A displayed 1:03 allows Bond and the hostages to finish any time before 64.00.</p>
+<p><b>Sight</b> · Lines from the selected stop to guards Bond could shoot at their current positions.</p>
+<p><b>Traffic</b> · Collision circles, guards who heard shots and offscreen movement. Dashed lines show the next pad. An amber × means a blocked landing.</p>
+<p><b>Timing</b> · Doors and watch transitions cost mission time. Time inside the menu does not. A hostage starts running after the taker fades.</p>
+<p><b>Accuracy</b> · Presets estimate the videos. Guard movement, animation timing and RNG call order can differ from the game. Results are unverified against emulator traces.</p>
+<form method="dialog"><button class="primary">Close</button></form></dialog>
+<dialog id="comparison" aria-labelledby="compareTitle">
+<div class="row"><h2 id="compareTitle">Compare routes</h2><span class="flex"></span><form method="dialog"><button>Close</button></form></div>
+<div class="row"><label>Measure <select id="measure"><option value="objective">Hostage objective</option><option value="route">Last waypoint</option><option value="hostageWait">Wait after last stop</option></select></label>
+<label>Target · s <input id="compareTarget" type="number" min="0" max="600" step=".01"></label></div>
+<p id="compareNote"></p><div id="pinned"></div>
+<p>Edit a name to distinguish routes. Comparisons clear on reload.</p>
+</dialog>
+<script src="stage.js"></script><script src="world.js"></script><script src="simulation.js"></script><script src="app.js"></script>
+<script src="statistics.js"></script><script src="runner.js"></script>
+</body></html>

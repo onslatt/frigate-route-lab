@@ -1,0 +1,981 @@
+// Research model. All clocks are US game ticks unless explicitly in seconds.
+// The recurrence is src/random.s, including bit 32 carried across calls.
+class GERandom {
+  constructor(seed){this.state=seed+1;this.draws=0;}
+  next(){
+    const s=this.state;
+    const x=(Math.floor(s/2)^(s<<12))>>>0;
+    const low=(x^(x>>>20))>>>0;
+    this.state=low+(s%2)*4294967296;
+    this.draws++;
+    return low;
+  }
+  byte(){return this.next()&255;}
+}
+const {scale,npcRadius}=World, dt=2, fadeTicks=90;
+// chrlvActionTick runs the list when sleep becomes strictly negative.
+const sleepTicks=n=>(Math.floor(n/dt)+1)*dt;
+const surrenderTicks=sleepTicks(16);
+// ANIM_FRAC, chrlvModelScaleAnimationRelated and normal 0.5 playback speed.
+const runSpeed=([distance,frames])=>distance/frames*.1*.5*scale;
+const guardSpeed=runSpeed(stage.motion.guard),hostageSpeed=runSpeed(stage.motion.hostage);
+// chrlvApplySpeed, NTSC running branch. Integrate angular speed per tick.
+function faceWaypoint(a,goal){
+  let heading=Math.atan2(a.dx,a.dz),v=a.turn||0;
+  let change=Math.atan2(goal.x-a.x,goal.z-a.z)-heading;
+  if(change>=Math.PI)change-=2*Math.PI;
+  if(change< -Math.PI)change+=2*Math.PI;
+  const limit=Math.abs(change)<.3926991 ? .019634955 : Math.abs(change)<1.2566371 ? .09817477 : .19634955;
+  const accel=.014959966,brake=2*accel;
+  for(let k=0;k<dt;k++){
+    const sign=change>0?1:-1;
+    let speed=v*sign;
+    if(speed>0&&Math.abs(change)<=speed*speed*.5/brake)speed=Math.max(brake,speed-brake);
+    else if(speed<limit)speed=Math.min(limit,speed+(speed<0?brake:accel));
+    if(speed>=Math.abs(change)){heading+=change;v=0;break;}
+    v=sign*speed;heading+=v;change-=v;
+  }
+  a.turn=v;a.dx=Math.sin(heading);a.dz=Math.cos(heading);
+}
+// All collision tests operate on map coordinates (game units times levelscale).
+const bondRadius=30*scale;
+const gadgets={heli:World.pads[59],bridge:World.pads[60],engine:World.pads[61]};
+// Stand on the accessible side of the console. The bomb stays at its setup pad.
+function defusePosition(target){
+  const {x,z}=target==='bridge'?{x:60,z:-68}:{x:165,z:-2040};
+  const deck=World.tiles[gadgets[target].t].deck;
+  return {x,z,t:World.tiles.find(tile=>tile.deck===deck&&World.contains(tile,{x,z})).t};
+}
+// US full-pause timings at +10 degrees in docs/forum_facts_indexed.txt, lines 846–1008.
+const watchTicks=[218,204,188,174,161,148,145];
+const transition=(action,count)=>action.type==='quick'?34:action.ticks??watchTicks[Math.min(6,count)];
+const floorY=p=>World.tiles[p.t].y;
+const propY=p=>p.arrivalY??(floorY(p)+90*scale);
+function inEscapeRange(h){
+  const p=World.pads[h.pad];
+  return Math.hypot(h.x-p.x,h.z-p.z,propY(h)-p.padY)<500*scale;
+}
+// LoudnessMin, LoudnessMax, NoiseIncreasePerShot in gunWeaponStats.inc.c.
+const sound={D5K:[0,7,1.2],PP7:[1,12,2],Phantom:[2,20,2]};
+const gadgetNoise={Tracker:[0,0,2],Defuser:[0,0,0]};
+const shotInterval=item=>item==='PP7'?10:4;
+// gunfire.c gunTickNoise. Noise lives on the hand, including during weapon
+// changes. Only a firing update applies the cap. Hearing sees the decayed value.
+function handNoise(noise,item,fired,delta=dt){
+  const [min,max,inc]=sound[item]||gadgetNoise[item];
+  const f=Math.fround;
+  if(fired)noise=Math.min(max,f(noise+f(inc)));
+  const linear=f(f(f(inc)*delta)/120),scaled=f(f((noise-min)*delta)/240);
+  return Math.max(min,f(noise-Math.max(linear,scaled)));
+}
+// Bond's prop follows his eye position. Use a standing height without head bob.
+const bondSoundY=b=>floorY(b)+160*scale;
+function hearingDistance(b,g){
+  return Math.hypot(b.x-g.x,bondSoundY(b)-propY(g),b.z-g.z)/scale;
+}
+const killShots=3, maxShots=50;
+const defaultShots=a=>a.shots??(a.type==='kill'?killShots:1);
+class Door {
+  constructor(d){
+    const [max,perim,accel,decel,speed,type,hold]=stage.doors[d.i].slice(11);
+    this.d=d;this.width=World.dist(d.a,d.b);this.vertical=type===4;
+    this.max=max/65536;this.perim=perim/65536;this.hold=hold;
+    this.accel=accel/65536;this.decel=decel/65536;this.maxSpeed=speed/65536;
+    this.position=0;this.speed=0;this.sign=1;this.target=0;this.closeAt=Infinity;
+  }
+  request(a){
+    if(this.target)return false;
+    const {x,z}=this.d.a,dx=this.d.b.x-x,dz=this.d.b.z-z;
+    if(!this.position)this.sign=dx*(a.z-z)-dz*(a.x-x)>0?-1:1;
+    this.target=this.max;this.closeAt=Infinity;
+    return true;
+  }
+  update(tick,bodies){
+    if(tick>this.closeAt){
+      if(bodies.some(a=>!a.dead&&a.state!=='escaped'&&Math.abs(floorY(a)-floorY(this.d))<75&&
+        World.dist(a,this.d)<this.width+a.radius))this.closeAt=tick+10;
+      else{this.target=0;this.closeAt=Infinity;}
+    }
+    // chrobjApplySpeed in propobj.c integrates once per game tick.
+    for(let i=0;i<dt&&this.position!==this.target;i++){
+      const left=this.target-this.position,dir=Math.sign(left);
+      let v=this.speed*dir;
+      if(v>0&&Math.abs(left)<=v*v*.5/this.decel)v=Math.max(this.decel,v-this.decel);
+      else v=Math.min(this.maxSpeed,v+(v<0?this.decel:this.accel));
+      this.speed=v*dir;
+      if(v>=Math.abs(left)){
+        this.position=this.target;this.speed=0;
+        if(this.position)this.closeAt=tick+this.hold;
+      }else this.position+=this.speed;
+    }
+  }
+  leaf(){
+    if(!this.position||this.vertical)return this.d;
+    const {a,b,t}=this.d,angle=this.sign*this.position*Math.PI/180;
+    const c=Math.cos(angle),s=Math.sin(angle),x=b.x-a.x,z=b.z-a.z;
+    return {a,b:{x:a.x+c*x-s*z,z:a.z+s*x+c*z},t};
+  }
+  clear(radius){
+    if(this.vertical)return this.position>=this.perim;
+    // Project the free part of the doorway onto the sill, allowing for leaf thickness.
+    return this.width*(1-Math.cos(this.position*Math.PI/180))>=2*radius+2.25;
+  }
+  obstructs(a,p){
+    if(this.vertical||this.position===this.max)return false;
+    const leaf=this.leaf(),{a:h,b}=leaf;
+    if(World.crosses(a,p,leaf))return true;
+    const distance=q=>{
+      const u=((q.x-h.x)*(b.x-h.x)+(q.z-h.z)*(b.z-h.z))/(this.width*this.width);
+      return World.dist(q,World.mix(h,b,Math.max(0,Math.min(1,u))));
+    };
+    const end=distance(p);
+    return end<a.radius+1.125&&end<distance(a);
+  }
+  blocks(a,b){
+    return this.position<this.perim&&World.crosses(a,b,this.leaf());
+  }
+}
+const hostageIds=stage.actors.filter(a=>a[2]===1026).map(a=>a[0]);
+const pairIds=hostageIds.map(id=>stage.actors.find(a=>a[0]===id)[3]);
+const label=id=>hostageIds.includes(id)?'H'+(hostageIds.indexOf(id)+1):
+  pairIds.includes(id)?'T'+(pairIds.indexOf(id)+1):'G'+id;
+function destination(byte,resume=false){
+  // ai_3: goto_first(07) jumps into the second comparison.
+  return World.exits[!resume&&byte<=40?0:byte<=80?1:byte<=120?2:byte<=160?3:byte<=200?4:5];
+}
+function compile(route){
+  let from=World.pads[176];
+  return route.map((stop,i)=>{
+    const p={x:stop.x,z:stop.z,t:stop.t};
+    const obj=World.obstruction(p,p,bondRadius);
+    if(obj)throw Error('Stop '+(i+1)+' overlaps '+obj.model.replaceAll('_',' ')+'. Choose a clear spot nearby.');
+    if(!World.walkable(p,p,bondRadius))throw Error('Stop '+(i+1)+' is too close to a wall. Move it further into the passage.');
+    const points=World.path(from,p,bondRadius);
+    if(!points.length)throw Error('Waypoint is disconnected from the previous stop');
+    const length=points.reduce((s,v,i)=>s+World.dist(v,points[i-1]||from),0);
+    from=p;
+    return {...stop,points,length};
+  });
+}
+const presets={
+  ace00:{name:'00A · 1:03 · Perfect Ace',difficulty:'00A',target:63},
+  engine:{name:'00A · 1:03 · Engine room',difficulty:'00A',target:63},
+  fast00:{name:'00A · 1:00 · Failed escape',difficulty:'00A',target:60},
+  aceSA:{name:'SA · 0:57 · Perfect Ace',difficulty:'SA',target:57},
+  introSA:{name:'SA · 0:54 · Intro hit',difficulty:'SA',target:54,intro:true}
+};
+function recordRoute(key='ace00'){
+  const kill=(id,shots)=>({type:'kill',id,shots,part:'chest',
+    ...(id===22&&presets[key].difficulty==='00A'?{onSight:true}:{})});
+  const wide=shots=>({type:'miss',shots});
+  const gun=item=>({type:'switch',item});
+  const watch=item=>({type:'equip',item,seconds:.65});
+  // Estimated moving time per leg. The model adds combat, watch and door delays.
+  function stop(id,seconds,...actions){
+    const {x,z,t}=World.pads[id];
+    return {x,z,t,seconds,actions};
+  }
+  const bomb=(target,seconds,...actions)=>({
+    ...defusePosition(target),seconds,actions:[...actions,{type:'defuse',target}]
+  });
+  if(key==='engine'||key==='fast00'){
+    const engine=key==='engine';
+    return [
+      {...stop(171,3.1,{...wide(2),mode:'approach'}),x:15,z:105},
+      stop(73,3.7,...(engine?[kill(11,1)]:[])),
+      stop(88,2.1,kill(31,engine?4:3)),
+      stop(100,2.3,kill(19,engine?3:4),...(engine?[]:[kill(18,2)])),
+      stop(103,1.15,kill(20,engine?3:4)),
+      ...(engine?[
+        // Double back to the port stairs, cross the hold past H6 and climb to the bomb.
+        stop(104,1.5),stop(107,1.2),stop(109,1.75,kill(28,4)),
+        stop(111,1.2),stop(112,1.1,watch('Defuser')),stop(114,1.1)
+      ]:[
+        stop(119,2.25,kill(22,2)),stop(118,.87,kill(24,2)),
+        stop(117,1.85,kill(23,2)),stop(114,1.2,watch('Defuser'))
+      ]),
+      bomb('engine',1.55),
+      stop(120,1.95,gun('Phantom'),wide(engine?5:2)),
+      stop(89,2.2,gun('D5K'),...(engine?[]:[kill(33,2)])),
+      stop(73,2.25,...(engine?[]:[kill(11,1),kill(12,2)])),
+      stop(71,.86,...(engine?[kill(10,5)]:[])),
+      stop(69,1.45,kill(9,engine?4:2)),
+      stop(68,1.05,kill(15,engine?5:3),...(engine?[]:[kill(16,2)])),
+      stop(67,.7,...(engine?[wide(4)]:[])),
+      stop(157,1.7,watch('Tracker'),{type:'bug'},gun('D5K')),
+      stop(131,2.8),stop(135,1.9,gun('Phantom')),
+      stop(83,engine?1.2:.95,...(engine?[]:[kill(0,2),kill(2,2)]),kill(1,engine?7:4)),
+      bomb('bridge',engine ? .75 : .6,watch('Defuser')),stop(135,engine?1.3:1.17),stop(176,engine?4.6:4.31)
+    ];
+  }
+  if(key==='aceSA'||key==='introSA'){
+    const intro=key==='introSA';
+    return [
+      stop(143,3.25),stop(131,intro?1.25:1.8),stop(62,intro ? .55 : .8,kill(8,intro?4:1)),
+      stop(157,2.15,watch('Tracker'),{type:'bug'},gun('D5K')),
+      // The two bridge witnesses can stand between Bond and T1.
+      ...(intro?[stop(66,.65,kill(2,4),kill(0,4),kill(1,4))]:[]),
+      stop(67,.8,kill(15,intro?2:3),kill(16,2)),
+      stop(69,1.26,kill(9,intro?3:1)),
+      stop(73,1.67),stop(88,2.1,kill(31,intro?2:3)),
+      stop(100,2.2,...(intro?[kill(19,6),kill(18,4)]:[kill(19,1)])),
+      stop(103,1.1,kill(20,intro?5:3)),
+      stop(119,2.3,kill(22,intro?6:1)),
+      stop(118,intro ? .65 : 1.24,kill(24,intro?8:2)),
+      stop(117,intro?1.42:1.92,intro?kill(23,8):wide(2),watch('Defuser')),stop(114,intro ? .6 : 1.3),
+      bomb('engine',intro?1.25:1.6),
+      stop(120,1.95),stop(89,2.2,...(intro?[]:[gun('Phantom'),wide(5)])),
+      stop(73,2.25,...(intro?[]:[wide(8)])),
+      stop(140,intro?2.2:2.06),stop(82,.93,...(intro?[]:[kill(1,5)])),
+      bomb('bridge',.6,...(intro?[]:[watch('Defuser')])),stop(135,1.14),stop(176,4.25)
+    ];
+  }
+  return [
+    // Estimated end of the running PP7 burst on the main deck under the bridge.
+    {...stop(171,3.2,gun('PP7'),{...wide(4),mode:'approach'},gun('D5K')),x:15,z:105},
+    stop(73,3.75,wide(1)),
+    stop(88,2.15),
+    stop(100,2.35,wide(1)),
+    stop(103,1.02,kill(20,6)),
+    stop(119,2.42,kill(22,1)),
+    stop(118,1.35,kill(24,3)),
+    stop(117,2.03),
+    stop(114,1.55,watch('Defuser')),
+    {...stop(61,1.64,{type:'defuse',target:'engine'},gun('Phantom')),...defusePosition('engine')},
+    stop(120,1.99,{...wide(4),mode:'floor'}),
+    stop(89,2.35),
+    stop(73,2.33,gun('D5K'),kill(11,4)),
+    stop(71,0.89,kill(10,3)),
+    stop(69,1.48,kill(9,3)),
+    stop(68,1.1,kill(15,4)),
+    stop(67,0.72,kill(8,3)),
+    stop(157,1.85,watch('Tracker'),{type:'bug'},gun('D5K')),
+    stop(131,2.9),
+    stop(135,2.04,gun('Phantom')),
+    stop(83,1.22,kill(1,4)),
+    {...stop(60,0.8,watch('Defuser'),{type:'defuse',target:'bridge'}),...defusePosition('bridge')},
+    stop(135,1.31),
+    stop(176,4.7)
+  ];
+}
+function example(order=[4,5,1,2,3,6]){
+  const result=[];
+  let from=World.pads[176];
+  for(const index of order){
+    const id=pairIds[index-1],goal=World.pads[id];
+    const path=[from,...World.path(from,goal,bondRadius)];
+    // Stop on the approach as soon as the target can be seen at short range.
+    let p=goal;
+    for(let i=path.length-2;i>=0;i--){
+      const a=path[i], b=path[i+1];
+      for(let n=1;n<=20;n++){
+        const v=World.mix(b,a,n/20);
+        v.t=World.stepTile(p,v,a);
+        if(World.dist(v,goal)>80||!World.walkable(v,goal,bondRadius)||World.doors.some(d=>World.crosses(v,goal,d)))break;
+        p=v;
+      }
+      if(World.dist(p,a)>1)break;
+    }
+    result.push({x:p.x,z:p.z,t:p.t,seconds:0,actions:[{type:'kill',id,part:'head'}]});
+    from=p;
+  }
+  const {x,z,t}=World.pads[176];
+  return [...result,{x,z,t,seconds:0,actions:[]}];
+}
+class Simulation {
+  constructor(route,settings,record=true){
+    this.route=route;this.cfg=settings;this.record=record;
+    this.rng=new GERandom(settings.seed);
+    this.execution=new GERandom((settings.seed^0xc5a31b47)>>>0);
+    this.tick=0;this.clock=0;this.index=0;this.events=[];this.lines=[];
+    this.required=settings.difficulty==='SA'?4:5;
+    this.item='D5K';this.noise=0;this.hits=0;this.missed=0;this.escaped=0;
+    this.watchCount=settings.previous||0;this.watchTime=0;this.pause=0;
+    this.gadgets={};this.contests=0;this.detours=0;this.landings=[];
+    this.doors=World.doors.map(d=>new Door(d));this.doorWait=0;
+    this.shots=0;this.heard=0;this.kills=0;this.recentObservers=0;this.witnessAlerts=0;
+    this.bond={...World.pads[176],id:-1,path:[],state:'ready',radius:bondRadius};
+    this.people=stage.actors.map(([id,pad,ai,partner,hearing])=>({
+      ...World.pads[pad],id,ai,partner,hearing,state:ai===1026?'captive':ai===1027?'aiming':'idle',
+      next:0,path:[],blocked:0,lastVisible:0,rolls:0,radius:npcRadius,contests:0
+    }));
+    this.actor=Object.fromEntries(this.people.map(a=>[a.id,a]));
+    this.hostages=hostageIds.map(id=>this.actor[id]);
+    for(const h of this.hostages)h.traffic={blocked:0,retry:0,detour:0,guards:0};
+    this.bodies=[this.bond,...this.people];
+    if(settings.intro){
+      // Frigate ai_2 switches a wounded taker to the ordinary guard list.
+      // Start at the end of the cutscene with T1 investigating the boat.
+      const g=this.actor[pairIds[0]];
+      g.ai=2;g.firstHit=0;
+      this.log('Intro · T1 wounded, H1 still captive');
+      this.alert(g,false,true);
+      g.notifyIndex=0;
+      this.notifyWitnesses(g);
+    }
+    this.begin();
+  }
+  log(message){if(this.record)this.events.push({time:this.tick/60,message});}
+  begin(){
+    const stop=this.route[this.index];
+    if(!stop){
+      this.bond.state='finished';this.finish=this.tick;this.log('Route finished');return;
+    }
+    this.bond.path=stop.points.slice();this.bond.state='moving';this.action=0;
+    if(!World.walkable(this.bond,this.bond.path[0],bondRadius)){
+      const path=World.path(this.bond,stop.points.at(-1),bondRadius);
+      if(path.length)this.bond.path=path;
+    }
+    this.speed=stop.seconds?stop.length/(60*stop.seconds):this.cfg.speed;
+    if(this.cfg.jitter)this.speed*=1+this.cfg.jitter/100*(this.execution.next()/2147483648-1);
+  }
+  clearSight(a,b){
+    return World.trace(a,b)&&!this.doors.some(d=>d.blocks(a,b))&&!World.obstruction(a,b,0,165*scale,0);
+  }
+  visible(a,b){
+    if(!this.clearSight(a,b))return false;
+    const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz;
+    if(!len)return true;
+    for(const g of this.people){
+      if(g===a||g===b||g.dead||g.state==='escaped'||g.magic)continue;
+      const f=((g.x-a.x)*dx+(g.z-a.z)*dz)/len;
+      if(f<=0||f>=1)continue;
+      const y=World.tiles[a.t].y+(World.tiles[b.t].y-World.tiles[a.t].y)*f;
+      if(Math.abs(y-World.tiles[g.t].y)<45&&
+        (g.x-a.x-f*dx)**2+(g.z-a.z-f*dz)**2<(20*scale)**2)return false;
+    }
+    return true;
+  }
+  remember(g,heard=false){
+    const {x,z,t}=this.bond;
+    if(heard)g.lastHeard=this.tick;
+    else g.lastSeen=this.tick;
+    g.target={x,z,t};
+  }
+  sees(g,clear){
+    // chrCheckTargetInSight, speedrating=0 and no 007 slider.
+    if(!g.lastSeen||this.tick-g.lastSeen>=600){
+      const dx=this.bond.x-g.x,dz=this.bond.z-g.z;
+      const d=hearingDistance(this.bond,g)*scale;
+      const angle=Math.acos(Math.min(1,Math.max(-1,(g.dx*dx+g.dz*dz)/(Math.hypot(dx,dz)||1))));
+      if(angle>=110*Math.PI/180||d>=3000*scale)return false;
+      let difficulty=Math.floor(d/scale*30/16000);
+      if(angle>Math.PI/4)difficulty*=1+Math.floor((angle-Math.PI/4)*12/Math.PI);
+      if(this.rng.next()%(1+difficulty))return false;
+    }
+    if(!(clear??this.visible(g,this.bond)))return false;
+    this.remember(g);return true;
+  }
+  stageSight(g){
+    // Frigate ai_1 and ai_2 try direct LOS first. A failed check still
+    // runs IFISeeBond and can consume a detection roll before failing LOS.
+    return this.visible(g,this.bond)||this.sees(g,false);
+  }
+  notifyWitnesses(victim){
+    // chrlvIterateGuardSeeShotDie processes four in-range slots per update.
+    // chrlvMaybeSameRoom excludes the rear arc. Other bodies do not block this test.
+    let checked=0;
+    while(victim.notifyIndex<this.people.length&&checked<4){
+      const g=this.people[victim.notifyIndex++];
+      if(g.state==='removed'||g.state==='escaped')continue;
+      const x=victim.x-g.x,z=victim.z-g.z;
+      if(Math.hypot(x,z,propY(victim)-propY(g))>=2000*scale)continue;
+      checked++;
+      if(g===victim||g.dead||g.ai===1027||g.ai===1026&&g.state!=='surrender')continue;
+      if(g.dx*x+g.dz*z<=Math.cos(100*Math.PI/180)*Math.hypot(x,z)||!this.clearSight(g,victim))continue;
+      if(victim.dead)g.sawDeath=this.tick;
+      if(g.state!=='idle')continue;
+      this.witnessAlerts++;
+      this.log(label(g.id)+' saw '+label(victim.id)+(victim.dead?' die':' get shot'));
+      this.alert(g,false,true);
+    }
+    if(victim.notifyIndex>=this.people.length)victim.notifyIndex=null;
+  }
+  alert(g,heard=false,witness=false){
+    const newSound=heard&&(!g.lastHeard||this.tick-g.lastHeard>30);
+    // chrlvAlertGuardToPlayerPosition updates memory, not the active go-to.
+    if(heard)this.remember(g,true);
+    if(g.state==='chasing'&&g.path.length){
+      if(newSound&&this.record)this.log(label(g.id)+' heard '+this.item+' · continuing pursuit');
+      return;
+    }
+    if(g.state!=='idle'){
+      if(newSound&&this.record)this.log(label(g.id)+' heard '+this.item+' · updated target');
+      return;
+    }
+    g.state='alert';
+    if(heard||witness)g.pointed=true;
+    // A sound or a witness flag is consumed on the next AI update.
+    if(!heard&&!witness)g.next=this.tick+12+this.rng.next()%40;
+    if(heard)this.heard++;
+    this.log(label(g.id)+' alerted'+(heard?' · heard '+this.item+' at '+Math.round(hearingDistance(this.bond,g))+' units':''));
+  }
+  line(a,b,kind){
+    if(this.record)this.lines.push({a:{...a},b:{...b},kind,until:this.tick+9});
+  }
+  backClearance(g,angle){
+    // Two 150-unit probes behind the victim for the wall stagger branch.
+    const x=scale*Math.sin(angle),z=scale*Math.cos(angle);
+    let p=g;
+    for(let d=2;d<=150;d+=2){
+      const q={x:g.x+d*x,z:g.z+d*z};
+      q.t=World.stepTile(p,q,g);
+      if(!World.contains(World.tiles[q.t],q)||!World.walkable(p,q,0)||
+        this.doors.some(door=>door.blocks(p,q))||
+        this.bodies.some(other=>other!==g&&!other.dead&&other.state!=='escaped'&&
+          Math.abs(floorY(other)-floorY(q))<75&&World.dist(other,q)<other.radius))return d-2;
+      p=q;
+    }
+    return 150;
+  }
+  deathClip(g,part){
+    // triggered_on_shot_hit tests a front hit before rolling the normal pool.
+    const front=(this.bond.x-g.x)*g.dx+(this.bond.z-g.z)*g.dz>0;
+    if(front&&this.rng.next()%20===0){
+      const back=Math.atan2(-g.dx,-g.dz);
+      const l=this.backClearance(g,back-Math.PI/18),r=this.backClearance(g,back+Math.PI/18);
+      if(l<150&&r<150&&Math.abs(l-r)<10)
+        return stage.deaths.stagger[this.rng.next()&1];
+    }
+    const list=stage.deaths[part];
+    const [name,flip,frames,speed]=list[this.rng.next()%list.length];
+    return [name,flip,name==='death_neck'&&this.rng.next()%100?241:frames,speed];
+  }
+  fire(action,round){
+    const b=this.bond,kill=action.type==='kill',target=kill&&this.actor[action.id];
+    if(!sound[this.item]||kill&&(!target||target.dead||!this.visible(b,target))){
+      if(round>1&&target?.state==='hit'){
+        // Frigate ai_2 transfers a wounded taker to the standard guard list.
+        target.ai=2;target.state='idle';target.next=this.tick+dt;
+        this.alert(target,false,true);
+      }
+      this.log('Shot skipped · '+(target?label(target.id)+' unavailable or obscured':'equip a weapon'));
+      this.missed++;return false;
+    }
+    const down=!kill&&(action.mode==='approach'||action.mode==='floor');
+    const angle=kill||down?0:this.execution.next()/4294967296*Math.PI*2;
+    const end=kill?target:down?b:{x:b.x+800*Math.cos(angle),z:b.z+800*Math.sin(angle)};
+    this.line(b,end,'bond');
+    this.shots++;
+    const lethal=kill&&round===defaultShots(action);
+    if(kill&&round===1){
+      target.firstHit??=this.tick;
+      target.notifyIndex=0;
+      if(!lethal)this.rng.next(); // one initial nonlethal flinch per modelled burst
+      if(target.ai===1027){this.threaten(target);target.state='hit';}
+    }
+    if(lethal){
+      this.kills++;
+      const [name,flip,last,speed]=this.deathClip(target,action.part||'head');
+      target.dead=true;target.state='dying';target.notifyIndex=0;
+      target.animEnd=this.tick+Math.ceil(last/speed/dt)*dt;
+      // ACT_DEAD starts at -1. Its first update initializes the fade counter.
+      target.fadeStart=target.animEnd+dt;
+      target.remove=target.fadeStart+fadeTicks;
+      target.animation=name+(flip?' mirrored':'');target.shot=this.tick;
+      this.log(label(target.id)+' hit · '+name.slice(6).replaceAll('_',' '));
+    }
+    this.noise=handNoise(this.noise,this.item,true);
+    const radius=this.noise*100;
+    this.log(this.item+' · '+round+'/'+defaultShots(action)+(kill?' at '+label(target.id):down?' into deck':' wide')+
+      ' · sound '+Math.round(radius)+' units');
+    for(const g of this.people){
+      if(g.dead||g.state==='escaped')continue;
+      const dx=g.x-b.x,dz=g.z-b.z;
+      const u=((end.x-b.x)*dx+(end.z-b.z)*dz)/(World.dist(b,end)**2||1);
+      const near=u>0&&u<=1&&World.dist(g,World.mix(b,end,u))<32&&this.visible(b,g);
+      if(g.ai===1026){
+        if(near&&g.state==='running'&&!inEscapeRange(g)){
+          g.state='surrender';g.next=this.tick+surrenderTicks;g.flip=this.rng.next()&1;
+          this.log(label(g.id)+' surrendered');
+        }
+      }else if(g.ai===1027){
+        if(near)this.threaten(g);
+      }else if(g.ai===2&&hearingDistance(b,g)<radius*g.hearing)this.alert(g,true);
+      else if(near)this.alert(g);
+    }
+    return true;
+  }
+  blocker(a,p,landing=false,origin=a,guardsOnly=false){
+    // A magic traveller still occupies its last prop position. Test only the
+    // destination on landing, and the entire swept centre line during walking.
+    const dx=p.x-origin.x,dz=p.z-origin.z,len2=dx*dx+dz*dz;
+    for(const other of this.bodies){
+      if(other===a||other.dead||other.state==='escaped')continue;
+      // Route playback lets Bond slip past guards. All NPC pairs still compete.
+      if(a===this.bond&&guardsOnly!==(other.ai!==1026))continue;
+      const r=a.radius+other.radius;
+      if(Math.abs(other.x-p.x)>r+(landing?0:Math.abs(dx))||
+         Math.abs(other.z-p.z)>r+(landing?0:Math.abs(dz)))continue;
+      const f=landing||!len2?1:Math.min(1,((other.x-origin.x)*dx+(other.z-origin.z)*dz)/len2);
+      if(f<=0)continue;
+      if((other.x-origin.x-dx*f)**2+(other.z-origin.z-dz*f)**2>=r*r)continue;
+      const near=World.mix(origin,p,f);
+      near.t=landing?p.t:World.stepTile(origin,near,p);
+      if(Math.abs(floorY(other)-floorY(near))>75)continue;
+      if(World.trace(near,other)||World.trace(other,near))return other;
+    }
+  }
+  slipPast(a,p,goal){
+    if(this.tick<a.nextBump||World.dist(p,goal)<1)return;
+    const guard=this.blocker(a,p,false,a,true);
+    if(!guard||guard.magic)return;
+    a.nextBump=this.tick+30;
+    a.bump=guard.bump=this.tick;
+    // One glancing step, then resume the same leg. Allow contact in tight spaces.
+    const dx=p.x-a.x,dz=p.z-a.z;
+    const side=dx*(guard.z-a.z)>dz*(guard.x-a.x)?-1:1;
+    for(const k of [side,-side]){
+      const q={x:a.x+.8*dx-.6*k*dz,z:a.z+.8*dz+.6*k*dx};
+      q.t=World.stepTile(a,q,goal);
+      if(!World.contains(World.tiles[q.t],q)||!World.walkable(a,q,a.radius)||
+        !World.walkable(q,goal,a.radius)||this.blocker(a,q)||
+        this.doors.some(d=>d.obstructs(a,q)||d.blocks(a,q)))continue;
+      Object.assign(p,q);return;
+    }
+  }
+  yieldSpace(other,a,goal){
+    if(other.id<0||other.ai===1027||other.state==='captive'||other.magic)return false;
+    const theta=Math.atan2(goal.z-a.z,goal.x-a.x);
+    const cross=(other.z-a.z)*Math.cos(theta)-(other.x-a.x)*Math.sin(theta);
+    const sign=cross>0?1:-1;
+    for(const angle of [1.4,1,.45,0,-1.4,-1]){
+      const p={x:other.x+5*Math.cos(theta+sign*angle),z:other.z+5*Math.sin(theta+sign*angle)};
+      p.t=World.stepTile(other,p,other);
+      if(!World.contains(World.tiles[p.t],p)||!World.walkable(other,p,other.radius)||this.blocker(other,p)||
+         this.doors.some(d=>d.blocks(other,p))||
+         other.path.length&&!World.walkable(p,other.path[0],other.radius))continue;
+      Object.assign(other,p);other.arrivalY=undefined;other.segment=null;other.bump=this.tick;
+      return true;
+    }
+    return false;
+  }
+  localRoute(a){
+    // Search the nearby walkable floor when several bodies block a single arc.
+    // Rejoin a visible stretch ahead, retaining the destination and route events.
+    const goal=a.path[0],queue=[a],prev=new Map(),seen=new Set([0]);
+    for(let i=0;i<queue.length&&i<220;i++){
+      const q=queue[i];
+      if(i&&World.dist(q,goal)<World.dist(a,goal)-6&&World.walkable(q,goal,a.radius)){
+        const test=World.mix(q,goal,Math.min(1,55/World.dist(q,goal)));
+        test.t=World.stepTile(q,test,goal);
+        if(!this.blocker(a,test,false,q)){
+          for(let p=q;p!==a;p=prev.get(p))a.path.unshift(p);
+          this.detours++;a.blocked=0;return true;
+        }
+      }
+      for(let j=0;j<8;j++){
+        const x=q.x+7*Math.round(Math.cos(j*Math.PI/4)),z=q.z+7*Math.round(Math.sin(j*Math.PI/4));
+        const key=Math.round(x-a.x)*1000+Math.round(z-a.z);
+        if(seen.has(key))continue;
+        const p={x,z,avoid:true};p.t=World.stepTile(q,p,goal);
+        if(!World.contains(World.tiles[p.t],p)||!World.walkable(q,p,a.radius)||this.blocker(a,p,false,q))continue;
+        seen.add(key);prev.set(p,q);queue.push(p);
+      }
+    }
+    return false;
+  }
+  avoid(a,other,goal){
+    a.blocked=(a.blocked||0)+dt;a.bump=this.tick;
+    const separation=a.radius+other.radius, len=World.dist(a,goal);
+    // Bypass an occupied intermediate node only if the next leg is walkable.
+    if(a.path.length>1&&World.dist(other,goal)<separation&&World.walkable(a,a.path[1],a.radius)){
+      a.path.shift();return;
+    }
+    if(a.id===-1&&a.path.length===1&&len<=separation&&World.walkable(a,goal,a.radius)){
+      a.path.shift();return;
+    }
+    if(a.blocked%60===0&&this.localRoute(a))return;
+    if((a.id<0||a.blocked>=24)&&this.yieldSpace(other,a,goal))return;
+    if(a.blocked>dt&&a.blocked%12)return;
+    // Walk a collision-free arc on either side, testing every chord including
+    // the return to the original route. Never disable a collider on timeout.
+    const angle=Math.atan2(a.z-other.z,a.x-other.x);
+    let best;
+    for(const sign of [-1,1]){
+      const arc=[];
+      let from=a;
+      for(let i=0;i<=10;i++){
+        const theta=angle+sign*i*Math.PI/8;
+        const p={x:other.x+(separation+1)*Math.cos(theta),z:other.z+(separation+1)*Math.sin(theta),avoid:true};
+        p.t=World.stepTile(from,p,goal);
+        if(!World.contains(World.tiles[p.t],p)||!World.walkable(from,p,a.radius)||this.blocker(a,p,false,from))break;
+        if(World.walkable(a,p,a.radius)&&!this.blocker(a,p))arc.length=0;
+        arc.push(p);from=p;
+        const forward=World.mix(p,goal,Math.min(1,2*separation/(World.dist(p,goal)||1)));
+        forward.t=World.stepTile(p,forward,goal);
+        if(World.dist(a,p)>1&&World.walkable(p,goal,a.radius)&&!this.blocker(a,forward,false,p)){
+          if(!best||arc.length<best.length)best=arc;
+          break;
+        }
+      }
+    }
+    if(best){
+      a.path.unshift(...best);this.detours++;
+      a.blocked=0;return;
+    }
+    // Stay blocked in a narrow doorway. Retry as the obstruction moves.
+    if(a.blocked%30===0&&a.id!==-1){
+      const alternative=World.path(a,goal,a.radius);
+      if(alternative.length>1)a.path.splice(0,1,...alternative);
+    }
+  }
+  doorway(a,p,goal){
+    for(const door of this.doors){
+      const d=door.d;
+      if(Math.abs(floorY(a)-floorY(d))>=85||World.dist(a,d)>200*scale+door.width/2)continue;
+      const vertical=d.a.x===d.b.x,key=vertical?'x':'z';
+      const before=a[key]-d[key],after=p[key]-d[key];
+      const approaching=(before*after<=0||Math.abs(after)<Math.abs(before))&&
+        (World.crosses(a,goal,d)||World.crosses(a,p,d));
+      if(!approaching&&!door.position)continue;
+      const blocked=door.obstructs(a,p);
+      if((approaching||blocked)&&door.request(a)&&a.id<0)this.log('Opening door '+(d.i+1));
+      if(blocked||approaching&&!door.clear(a.radius)&&(before*after<=0||Math.abs(after)<a.radius+2.25)){
+        if(a.id<0){
+          if(a.waiting!==door)this.log('Waiting for door '+(d.i+1));
+          a.waiting=door;this.doorWait+=dt;
+        }
+        return true;
+      }
+    }
+    a.waiting=null;
+    return false;
+  }
+  move(a,speed){
+    let budget=speed*dt;
+    let faced=false;
+    if(a!==this.bond&&a.age!=null){
+      a.age++;
+      // chrlvTickGoPos advances walking actors within 30 units of a pad.
+      // Preserve generated corners and require a clear onward segment.
+      if(!a.magic&&!a.startTravel&&a.path.length>1&&a.path[0].padY!=null&&
+        World.dist(a,a.path[0])<30*scale&&World.walkable(a,a.path[1],a.radius))a.path.shift();
+      // chrlvTickGoPos periodically skips one or two visible waypoints.
+      // Keep avoidance points and offscreen pad-to-pad travel intact.
+      const skip=a.age%10===5?2:a.age%10===0?1:0;
+      if(skip&&!a.magic&&!a.startTravel&&a.path.length>skip&&
+        a.path.slice(0,skip+1).every(p=>!p.avoid)&&
+        World.trace(a,a.path[skip],null,null,1.2*a.radius)&&
+        !World.obstruction(a,a.path[skip],1.2*a.radius))a.path.splice(0,skip);
+    }
+    while(a.path.length&&budget>1e-7){
+      const goal=a.path[0],len=World.dist(a,goal);
+      if(len<1e-6){Object.assign(a,{x:goal.x,z:goal.z,t:goal.t});a.path.shift();continue;}
+      // WAYMODE_MAGIC advances segment distance while prop coordinates stay put.
+      // Approximate the rendered room set from Bond's tile and direct visibility.
+      if(a.id!==-1){
+        const room=World.tiles[this.bond.t].room;
+        if(a.segment!==goal){
+          a.segment=goal;a.traveled=0;a.rooms=new Set();
+          a.validSegment=World.trace(a,goal,a.rooms);
+        }
+        if(!a.validSegment||a.rooms.size>=20||a.rooms.has(room)||this.visible(a,this.bond))
+          a.lastVisible=this.tick;
+        else if(a.startTravel)a.lastVisible=this.tick-181;
+        a.startTravel=false;
+        a.magic=!goal.avoid&&this.tick-a.lastVisible>180;
+        if(a.magic){
+          a.turn=0;a.dx=(goal.x-a.x)/len;a.dz=(goal.z-a.z)/len;
+        }else if(!faced&&a.age!=null){
+          faceWaypoint(a,goal);faced=true;
+          if(a.turn){speed*=.8;budget=speed*dt;}
+        }
+        if(a.magic){
+          a.traveled+=budget;
+          if(a.traveled<len)return;
+          budget=len;
+        }else a.traveled=0;
+      }
+      // Bound swept steps even for manually specified, very short leg times.
+      const f=Math.min(1,budget/len,a.magic?1:12/len),p=World.mix(a,goal,f);
+      if(a.id===-1||a.age==null){a.dx=(goal.x-a.x)/len;a.dz=(goal.z-a.z)/len;}
+      p.t=f===1?goal.t:World.stepTile(a,p,goal);
+      if(World.obstruction(a,p,a.radius)){
+        const around=World.path(a,goal,a.radius);
+        if(around.length>1)a.path.splice(0,1,...around);
+        return;
+      }
+      if(!a.magic&&this.doorway(a,p,goal))return;
+      if(a===this.bond)this.slipPast(a,p,goal);
+      const other=this.blocker(a,p,a.magic);
+      if(other){
+        if(a.traffic){
+          // A rejected landing discards the entire offscreen journey. During
+          // ordinary walking only the unspent part of this update is lost.
+          const lost=(a.magic?a.traveled:budget)/speed;
+          a.traffic[a.magic?'retry':'blocked']+=lost;
+          if(other.id>=0&&other.ai!==1026)a.traffic.guards+=lost;
+        }
+        if(a.magic){
+          a.lastVisible=this.tick;a.magic=false;a.traveled=0;a.bump=this.tick;
+          this.contests++;a.contests++;
+          if(this.record)this.landings.push({goal,id:a.id,until:this.tick+50});
+          const id=World.pads.indexOf(goal);
+          this.log(label(a.id)+' blocked by '+(other.id<0?'Bond':label(other.id))+
+            (id<0?' at landing':' at pad '+id.toString(16).toUpperCase())+' · walking');
+        }else this.avoid(a,other,goal);
+        return;
+      }
+      if(a.traffic&&goal.avoid){
+        // Charge only distance actually walked in excess of progress towards
+        // the next original waypoint. A planned arc can be abandoned midway.
+        const next=a.path.find(p=>!p.avoid);
+        if(next)a.traffic.detour+=Math.max(0,len*f+World.dist(p,next)-World.dist(a,next))/speed;
+      }
+      a.arrivalY=a.magic?goal.padY:undefined;
+      Object.assign(a,p);budget-=len*f;
+      if(f===1){a.path.shift();a.blocked=0;}
+    }
+  }
+  watchAction(act){
+    const ticks=transition(act,this.watchCount++);
+    this.watchEnd=this.tick+Math.ceil(ticks/dt)*dt;
+    this.ready=this.watchEnd;
+    if(act.type==='quick'){
+      this.log('Quick pause · '+ticks+' ticks');
+    }else{
+      this.menu={at:this.tick+Math.floor(ticks/2),seconds:act.seconds,item:act.item};
+      this.log('Watch · '+act.item+' · '+ticks+' transition ticks');
+    }
+  }
+  gadget(act){
+    const bug=act.type==='bug',b=this.bond;
+    const key=bug?'heli':act.target,goal=gadgets[key],item=bug?'Tracker':'Defuser';
+    const name=bug?'Bug throw':'Defuse '+key;
+    const range=World.dist(b,goal);
+    let reason='';
+    if(this.item!==item)reason='equip '+item;
+    else if(this.gadgets[key]!=null)reason='already marked';
+    else if(!bug&&(range>=200*scale||Math.abs(propY(b)-goal.padY)>=200*scale))reason='out of reach';
+    else if(bug&&!World.trace(b,goal)&&!([44,46].includes(World.tiles[b.t].room)&&b.z < -1621))
+      reason='throw from outside';
+    else if(!bug&&(!World.trace(b,goal)||this.doors.some(d=>d.blocks(b,goal))))reason='obstructed';
+    if(reason){this.log(name+' skipped · '+reason);return;}
+    // The video throw arcs over the superstructure from the outside landing.
+    this.gadgets[key]=this.tick;
+    this.log(name+' marked');
+    if(this.record)this.lines.push({a:{...b},b:goal,kind:'gadget',until:this.tick+45});
+  }
+  player(){
+    const b=this.bond,stop=this.route[this.index];
+    if(!stop)return;
+    if(b.path.length)this.move(b,this.speed);
+    if(this.tick<this.ready)return;
+    if(b.path.length){
+      // Lead a floor burst so its last round lands at the stop. Keep moving
+      // between rounds and respect actual movement delays and weapon cadence.
+      const next=stop.actions[this.action];
+      const following=stop.actions[this.action+1];
+      if(next?.type==='switch'&&(following?.mode==='approach'||following?.onSight)){
+        this.item=next.item;this.action++;this.log('Cycle to '+this.item);
+      }
+      const burst=stop.actions[this.action];
+      if(burst?.type==='kill'&&burst.onSight){
+        if(!this.round&&!this.visible(b,this.actor[burst.id]))return;
+      }else if(burst?.type!=='miss'||burst.mode!=='approach')return;
+      else if(!this.round){
+        const length=b.path.reduce((d,p,i)=>d+World.dist(p,b.path[i-1]||b),0);
+        if(length>this.speed*shotInterval(this.item)*(defaultShots(burst)-1)+1e-6)return;
+      }
+    }else if(b.state==='moving'){
+      this.log('Waypoint '+(this.index+1));b.state='acting';
+    }
+    const act=stop.actions[this.action++];
+    if(!act){this.index++;this.begin();return;}
+    if(act.type==='wait'){this.ready=this.tick+Math.round(act.seconds*60);this.log('Wait '+act.seconds+' s');}
+    else if(act.type==='equip'||act.type==='quick')this.watchAction(act);
+    else if(act.type==='bug'||act.type==='defuse')this.gadget(act);
+    else if(act.type==='switch'){
+      this.item=act.item;this.log('Cycle to '+this.item);
+    }else{
+      this.round=(this.round||0)+1;
+      if(this.fire(act,this.round)&&this.round<defaultShots(act))this.action--;
+      else this.round=0;
+      this.ready=this.tick+shotInterval(this.item);
+    }
+  }
+  threaten(g){
+    if(g.state!=='aiming')return;
+    g.state='threat';g.next=this.tick+(this.required===5?120:150);
+    this.log(label(g.id)+' spotted Bond');
+  }
+  attack(g){
+    const b=this.bond,d=World.dist(b,g),interrupted=g.state==='chasing';
+    // m_RunToBond sets DONT_POINT before running. Only a direct first
+    // sighting can select the pointing animation instead of a shot.
+    const point=!interrupted&&!g.pointed&&this.rng.byte()<=32;
+    g.pointed=true;g.state=point?'pointing':'firing';
+    g.path=[];g.segment=null;g.pursuing=null;g.blocked=0;g.waiting=null;
+    g.magic=false;g.startTravel=false;g.traveled=0;g.lastVisible=this.tick;
+    if(d){g.dx=(b.x-g.x)/d;g.dz=(b.z-g.z)/d;}
+    // Approximate the attack animation with one action and a recovery interval.
+    g.next=this.tick+20+this.rng.next()%36;
+    if(interrupted&&this.record)this.log(label(g.id)+' spotted Bond · stopped to fire');
+    if(!point){this.line(g,b,'guard');this.hits++;}
+  }
+  pursue(g){
+    // chrGoToBond samples Bond's position when plotting the course.
+    const {x,z,t}=this.bond,goal={x,z,t};
+    g.pointed=true;
+    const path=this.recentObservers<10?World.npcPath(g,goal):[];
+    if(!path.length){
+      g.state='idle';g.next=this.tick+6;return;
+    }
+    if(this.record&&(g.state==='firing'||g.state==='pointing'))this.log(label(g.id)+' lost sight · pursuing Bond');
+    g.state='chasing';g.pursuing=goal;g.path=path;g.startTravel=true;
+    g.turn=0;g.age=this.rng.next()%100; // plot_course_for_actor
+    g.segment=null;g.traveled=0;g.blocked=0;
+  }
+  guard(g){
+    const b=this.bond,time=this.tick;
+    if(g.notifyIndex!=null)this.notifyWitnesses(g);
+    if(g.dead){
+      if(g.state==='dying'&&time>=g.animEnd){
+        g.state='fading';
+        if(this.record)this.log(label(g.id)+' fading');
+      }
+      if(g.state==='fading'&&time>=g.remove){
+        g.state='removed';
+      }
+      return;
+    }
+    if(g.ai===1027){
+      if(g.state==='aiming'&&this.stageSight(g))this.threaten(g);
+      if(g.state==='threat'&&time>g.next+10){
+        const h=this.actor[g.partner];
+        h.state='killed';h.dead=true;this.line(g,h,'guard');this.log(label(h.id)+' killed');
+        g.ai=2;g.state='alert';g.next=time+20;this.remember(g);
+      }
+      return;
+    }
+    // m_RunToBond yields once per update, checking sight before moving again.
+    if(g.state==='chasing'&&g.path.length){
+      if(this.sees(g))return this.attack(g);
+      this.move(g,guardSpeed);
+      return;
+    }
+    if(time<g.next)return;
+    const seen=this.sees(g);
+    if(g.state==='idle'){
+      if(seen){
+        this.log(label(g.id)+' alerted · spotted Bond');
+        if(g.ai===5)g.ai=2;
+        return this.attack(g);
+      }
+      // m_StandardGuard calls m_IdleAnimations on bytes 0 and 1. An idle
+      // animation still allows detection but suppresses the next idle roll.
+      if(g.ai===2&&!(time<g.idleUntil)&&this.rng.byte()<=1){
+        const roll=this.rng.byte();
+        const frames=roll>250?137:roll>200?56:roll>150?123:roll>100?183:roll>50?294:193;
+        g.idleUntil=time+frames*2;
+      }
+      // chrlvTickStand and chrlvTickAnim set a random sleep of 14–18 ticks.
+      g.next=time+sleepTicks(14+this.rng.next()%5);
+      return;
+    }
+    if(g.ai===5)g.ai=2; // m_SimpleGuardDeaf returns to standard guard after activation.
+    if(seen)return this.attack(g);
+    if(g.state==='chasing'){
+      g.magic=false;g.pursuing=null;
+      if(!(g.lastHeard>0&&time-g.lastHeard<600)||World.dist(g,b)<15&&Math.abs(floorY(g)-floorY(b))<75){
+        g.state='idle';g.next=time+6;return;
+      }
+    }
+    this.pursue(g);
+  }
+  run(h,resume=false,byte=this.rng.byte()){
+    const newRun=h.state!=='running';
+    h.startTravel=true;
+    h.pad=destination(byte,resume);h.rolls++;
+    if(h.rolls===1){h.firstPad=h.pad;h.firstRoll=byte;}
+    h.path=World.escapePath(h,h.pad);h.state='running';h.age=this.rng.next()%100;
+    h.turn=0;h.segment=null;h.traveled=0;
+    // get_sound_at_range chooses a side for an unarmed runner on animation start.
+    if(newRun)h.flip=this.rng.next()&1;
+    this.log(label(h.id)+' → '+h.pad.toString(16).toUpperCase());
+  }
+  hostage(h){
+    if(h.state==='captive'){
+      if(this.tick<h.next)return;
+      // ai_1 polls for its partner to disappear while ACT_SURRENDER sleeps.
+      if(!h.next){
+        h.flip=this.rng.next()&1;
+        h.next=this.tick+surrenderTicks;return;
+      }
+      h.next=this.tick+surrenderTicks;
+      if(!h.noticed&&this.stageSight(h)){h.noticed=true;return;}
+      if(this.actor[h.partner].state!=='removed')return;
+      h.release=this.tick;this.log(label(h.id)+' released');this.run(h);
+    }else if(h.state==='surrender'){
+      if(this.tick<h.next)return;
+      // ai_3 rolls before the checks for a witnessed death or stopped motion.
+      const byte=this.rng.byte();
+      if(byte>220||h.sawDeath!=null)this.run(h);
+      else this.run(h,true,byte);
+      h.sawDeath=null;
+    }else if(h.state==='running'){
+      // AI runs before chrlvTickGoPos. An arrival is read on the next update.
+      if(inEscapeRange(h)){
+        if(!this.visible(h,this.bond)){
+          h.escape=this.tick;h.state='escaped';this.escaped++;
+          this.log(label(h.id)+' escaped');
+          if(this.escaped===this.required)this.objective=this.tick;
+          return;
+        }
+        this.run(h);
+      }else if(!h.path.length)this.run(h);
+    }else return;
+    this.move(h,hostageSpeed);
+  }
+  step(){
+    if(this.done)return;
+    if(this.menu&&this.tick>=this.menu.at){
+      this.item=this.menu.item;
+      this.pause=Math.round(this.menu.seconds*60);this.menu=null;
+    }
+    if(this.pause>0){
+      const wait=Math.min(dt,this.pause);this.clock+=wait;this.pause-=wait;return;
+    }
+    this.clock+=dt;
+    if(this.tick<this.watchEnd)this.watchTime+=dt;
+    this.tick+=dt;
+    if(this.record){
+      this.lines=this.lines.filter(l=>l.until>this.tick);
+      this.landings=this.landings.filter(l=>l.until>this.tick);
+    }
+    for(const d of this.doors)d.update(this.tick,this.bodies);
+    const shots=this.shots;
+    this.player();
+    if(this.shots===shots)this.noise=handNoise(this.noise,this.item,false);
+    for(const a of this.people)if(a.ai!==1026)this.guard(a);
+    // US CHRLV_SEEN_RECENT_CHECK. chrGoToBond consults the previous count.
+    this.recentObservers=0;
+    for(const g of this.people)if(g.state!=='removed'&&g.lastSeen>0&&this.tick-g.lastSeen<120)this.recentObservers++;
+    for(const h of this.hostages)this.hostage(h);
+    this.done=this.tick>=this.cfg.limit*60||(this.finish!=null&&this.hostages.every(h=>
+      h.escape!=null||h.dead||h.state==='captive'&&!this.actor[h.partner].dead&&this.actor[h.partner].state==='aiming'));
+  }
+  result(){
+    const sec=n=>n==null?null:n/60;
+    const row={seed:this.cfg.seed,difficulty:this.cfg.difficulty,speed:this.cfg.speed,jitter:this.cfg.jitter,
+      limit:this.cfg.limit,objective:sec(this.objective),route:sec(this.finish),watch:sec(this.clock-this.tick),
+      hostageWait:this.finish==null||this.objective==null?null:sec(Math.max(0,this.objective-this.finish)),
+      watchTransitions:sec(this.watchTime),priorPauses:this.cfg.previous||0,contests:this.contests,detours:this.detours,
+      bug:sec(this.gadgets.heli),bridge:sec(this.gadgets.bridge),engine:sec(this.gadgets.engine),
+      elapsed:sec(this.tick),skipped:this.missed,guardShots:this.hits,draws:this.rng.draws,
+      doorWait:sec(this.doorWait),shots:this.shots,kills:this.kills,heard:this.heard,witnessAlerts:this.witnessAlerts,intro:!!this.cfg.intro};
+    for(const h of this.hostages){
+      const g=this.actor[h.partner],k=label(h.id);
+      const {blocked,retry,detour,guards}=h.traffic;
+      const measured=n=>h.release==null?null:sec(n);
+      Object.assign(row,{[k+'FirstHit']:sec(g.firstHit),[k+'Shot']:sec(g.shot),[k+'Anim']:g.animation,
+        [k+'AnimEnd']:sec(g.animEnd),[k+'FadeStart']:sec(g.fadeStart),[k+'Removed']:g.state==='removed'?sec(g.remove):null,[k+'Release']:sec(h.release),
+        [k+'FirstRoll']:h.firstRoll,[k+'FirstPad']:h.firstPad,[k+'Pad']:h.pad,[k+'Rolls']:h.rolls,[k+'Contests']:h.contests,[k+'Escape']:sec(h.escape),[k+'State']:h.state,
+        [k+'Travel']:h.escape==null?null:measured(h.escape-h.release),
+        [k+'Blocked']:measured(blocked),[k+'PadRetry']:measured(retry),[k+'Detour']:measured(detour),
+        [k+'Traffic']:measured(blocked+retry+detour),[k+'GuardBlock']:measured(guards)});
+    }
+    return row;
+  }
+}
