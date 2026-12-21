@@ -22,6 +22,8 @@ function restore(data){
       !contains(tiles[s.t],s)||!duration(s.seconds)||!Array.isArray(s.actions))throw Error('Invalid waypoint');
     for(const a of s.actions){
       if(a.onSight!=null&&(a.type!=='kill'||typeof a.onSight!=='boolean'))throw Error('Invalid approach shot');
+      if(a.interval!=null&&(a.type!=='miss'||!Number.isInteger(a.interval)||a.interval<1||a.interval>60))throw Error('Invalid shot interval');
+      if(a.fireWide!=null&&(a.type!=='kill'||typeof a.fireWide!=='boolean'))throw Error('Invalid fallback shot');
       if(a.mode!=null&&(a.type!=='miss'||!['wide','floor','approach'].includes(a.mode)))throw Error('Invalid shot mode');
       if(a.shots!=null&&(!Number.isInteger(a.shots)||a.shots<1||a.shots>maxShots))throw Error('Invalid shot count');
       if(!(a.type==='miss'||a.type==='quick'||a.type==='bug'||a.type==='defuse'&&['bridge','engine'].includes(a.target)||
@@ -63,7 +65,11 @@ $('file').onchange=async e=>{
 };
 $('routeTab').onclick=()=>tab('editor');
 $('logTab').onclick=()=>tab('logs');
-$('statsTab').onclick=$('batch').onclick=()=>tab('results');
+$('statsTab').onclick=()=>tab('results');
+$('batch').onclick=()=>{
+  tab('results');
+  if(matchMedia('(max-width:800px)').matches)document.querySelector('aside').scrollIntoView();
+};
 $('about').onclick=()=>$('info').showModal();
 for(const [key,preset] of Object.entries(presets))$('preset').add(new Option(preset.name,key));
 const custom=new Option('Custom route','');custom.disabled=true;$('preset').add(custom);
@@ -83,7 +89,10 @@ function loadRoute(stops,key=''){
   }
   route=stops;selected=route.length?0:-1;update();fit(-1);
 }
-$('preset').onchange=$('demo').onclick=()=>loadRoute(recordRoute($('preset').value),$('preset').value);
+$('preset').onchange=$('demo').onclick=()=>{
+  loadRoute(recordRoute($('preset').value),$('preset').value);
+  tab('editor');
+};
 $('example').onclick=()=>loadRoute(example());
 $('burst').onchange=config;
 $('clear').onclick=()=>loadRoute([]);
@@ -101,15 +110,14 @@ $('seek').onchange=e=>{
   while(!sim.done&&sim.tick<target)sim.step();
   draw();status();
 };
-let previous=0,carry=0;
 function frame(now){
-  if(playing){
+  if(playing&&previous!=null){
     carry+=Math.min(100,now-previous)*.06*parseFloat($('rate').value);
     while(carry>=dt&&!sim.done){sim.step();carry-=dt;}
     if(sim.done){run(false);carry=0;}
     draw();status();
   }
-  previous=now;requestAnimationFrame(frame);
+  previous=playing?now:null;requestAnimationFrame(frame);
 }
 const seconds=x=>Number.isFinite(x)?x.toFixed(2):'—';
 function replay(seed){
@@ -119,6 +127,7 @@ function replay(seed){
     return [k,stats(rows.map(r=>r[k+'Travel'])).min];
   }));
   run(true);
+  if(matchMedia('(max-width:800px)').matches)document.querySelector('.workspace').scrollIntoView();
 }
 function hostageTables(){
   const hosts=hostageIds.map(id=>hostageStats(rows,label(id)));
@@ -145,13 +154,14 @@ function report(){
   $('target').value=target;
   const met=a.filter(x=>x<=target).length;
   const byFinish=rows.filter(r=>r.route!=null&&r.objective!=null&&r.objective<=r.route).length;
+  const finishLabel=rows.some(r=>r.boat!=null)?'boat return':'route end';
   const skipped=rows.filter(r=>r.skipped>0).length;
   const best=rows.find(r=>min!=null&&r.objective===min);
   $('summary').innerHTML='<b class="player">'+n+' / '+rows.length+' reached '+rows[0].difficulty+' threshold</b>'+
     '<div>'+met+' / '+rows.length+' by '+target+'s ('+percent(met/rows.length)+')</div>'+
-    '<div>'+byFinish+' / '+rows.length+' by the last waypoint ('+percent(byFinish/rows.length)+')</div>'+
+    '<div>'+byFinish+' / '+rows.length+' by '+finishLabel+' ('+percent(byFinish/rows.length)+')</div>'+
     (Number.isInteger(target)?'<div title="Both before '+(target+1)+' seconds. Excludes gadget checks.">'+
-      readyByDisplay(rows,target)+' / '+rows.length+' · last stop + hostages in '+clockLabel(target)+' or faster</div>':'')+
+      readyByDisplay(rows,target)+' / '+rows.length+' · with wait, '+clockLabel(target)+' or faster</div>':'')+
     (skipped?'<div>'+skipped+' / '+rows.length+' trials skipped or interrupted a burst</div>':'')+
     '<p>Successful trials only · seconds<br>Min '+seconds(min)+' · P10 '+seconds(p10)+
     '<br>Median '+seconds(median)+' · Mean '+seconds(mean)+'</p>'+
@@ -252,7 +262,7 @@ function compareRoutes(){
   $('compare').disabled=!comparisons.length;
   $('pinned').replaceChildren();
   if(!comparisons.length){$('comparison').close();return;}
-  $('compareNote').textContent=(key==='hostageWait'?'Zero means enough hostages escaped by the last stop. ':'')+
+  $('compareNote').textContent=(key==='hostageWait'?'Zero means enough hostages escaped by route end. ':'')+
     (peak?'Shared scales · '+start+'–'+end+'s · 0–'+percent(peak)+' of all trials per bar. ':'No recorded times. ')+
     'IQR measures the spread of the middle 50% of recorded times.';
   groups.forEach((g,i)=>{
@@ -261,10 +271,10 @@ function compareRoutes(){
     const cells=[['Recorded',g.n+' / '+g.total],['Min',seconds(g.min)],['P10',seconds(g.p10)],
       ['Median',seconds(g.median)],['IQR',seconds(g.iqr)],['Mean',seconds(g.mean)]];
     if(key==='objective'){
-      cells.push(['By last stop',percent(c.byFinish)]);
+      cells.push([c.boat?'By boat return':'By route end',percent(c.byFinish)]);
       if(Number.isInteger(target)){
         const ready=readyByDisplay(c.times.route.map((route,j)=>({route,objective:c.times.objective[j]})),target);
-        cells.push(['Last stop + hostages ≤ '+clockLabel(target),percent(ready/g.total)]);
+        cells.push(['With wait ≤ '+clockLabel(target),percent(ready/g.total)]);
       }
       cells.push(['Trials with a skipped burst',percent(c.skipped)]);
     }
@@ -308,6 +318,7 @@ $('pin').onclick=()=>{
   comparisons.push({times,plan:{...snapshot,target},order:order.join(' → ')||'No takers',
     name:presets[snapshot.preset]?.name||'Custom route',
     byFinish:rows.filter(r=>r.hostageWait===0).length/rows.length,
+    boat:rows.some(r=>r.boat!=null),
     skipped:rows.filter(r=>r.skipped>0).length/rows.length});
   if(comparisons.length===1){
     for(const key in targets)delete targets[key];

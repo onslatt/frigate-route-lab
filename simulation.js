@@ -39,6 +39,12 @@ function faceWaypoint(a,goal){
 }
 // All collision tests operate on map coordinates (game units times levelscale).
 const bondRadius=30*scale;
+// UsetupdestZ ai_10 first waits for departure from both starting rooms.
+const boatRoom=World.tiles[World.pads[0x99].t].room;
+const rampRoom=World.tiles[World.pads[0x95].t].room;
+function clockLabel(seconds){
+  return Math.floor(seconds/60)+':'+String(Math.floor(seconds)%60).padStart(2,'0');
+}
 const gadgets={heli:World.pads[59],bridge:World.pads[60],engine:World.pads[61]};
 // Stand on the accessible side of the console. The bomb stays at its setup pad.
 function defusePosition(target){
@@ -162,11 +168,11 @@ const presets={
   engine:{name:'00A · 1:03 · Engine room',difficulty:'00A',target:63},
   fast00:{name:'00A · 1:00 · Failed escape',difficulty:'00A',target:60},
   aceSA:{name:'SA · 0:57 · Perfect Ace',difficulty:'SA',target:57},
-  introSA:{name:'SA · 0:54 · Intro hit',difficulty:'SA',target:54,intro:true}
+  introSA:{name:'SA 0:54 2.3 Strategy',difficulty:'SA',target:54,intro:true}
 };
 function recordRoute(key='ace00'){
   const kill=(id,shots)=>({type:'kill',id,shots,part:'chest',
-    ...(id===22&&presets[key].difficulty==='00A'?{onSight:true}:{})});
+    ...(id===22?{onSight:true}:{})});
   const wide=shots=>({type:'miss',shots});
   const gun=item=>({type:'switch',item});
   const watch=item=>({type:'equip',item,seconds:.65});
@@ -178,34 +184,37 @@ function recordRoute(key='ace00'){
   const bomb=(target,seconds,...actions)=>({
     ...defusePosition(target),seconds,actions:[...actions,{type:'defuse',target}]
   });
+  const lure=seconds=>({...stop(171,seconds,gun('PP7'),{...wide(4),mode:'approach'},gun('D5K')),x:15,z:105});
+  // An ordinary, editable stop keeps the game clock and NPCs running.
+  const pipeWait=()=>({...World.pipeCentre,seconds:1,actions:[{type:'wait',seconds:1.5}]});
   if(key==='engine'||key==='fast00'){
     const engine=key==='engine';
     return [
-      {...stop(171,3.1,{...wide(2),mode:'approach'}),x:15,z:105},
-      stop(73,3.7,...(engine?[kill(11,1)]:[])),
-      stop(88,2.1,kill(31,engine?4:3)),
-      stop(100,2.3,kill(19,engine?3:4),...(engine?[]:[kill(18,2)])),
+      engine?{...stop(171,4.35,{...wide(9),mode:'approach',interval:10}),x:15,z:105}:lure(3.1),
+      stop(73,3.7,...(engine?[wide(1)]:[])),
+      stop(88,2.1,kill(31,3)),
+      stop(100,2.3,kill(19,engine?2:4),...(engine?[]:[kill(18,2)])),
       stop(103,1.15,kill(20,engine?3:4)),
       ...(engine?[
         // Double back to the port stairs, cross the hold past H6 and climb to the bomb.
         stop(104,1.5),stop(107,1.2),stop(109,1.75,kill(28,4)),
         stop(111,1.2),stop(112,1.1,watch('Defuser')),stop(114,1.1)
       ]:[
-        stop(119,2.25,kill(22,2)),stop(118,.87,kill(24,2)),
+        stop(119,2.25,kill(22,1)),stop(118,.87,kill(24,2)),
         stop(117,1.85,kill(23,2)),stop(114,1.2,watch('Defuser'))
       ]),
       bomb('engine',1.55),
-      stop(120,1.95,gun('Phantom'),wide(engine?5:2)),
-      stop(89,2.2,gun('D5K'),...(engine?[]:[kill(33,2)])),
-      stop(73,2.25,...(engine?[]:[kill(11,1),kill(12,2)])),
-      stop(71,.86,...(engine?[kill(10,5)]:[])),
+      stop(120,1.7,...(engine?[gun('D5K'),wide(4)]:[gun('Phantom'),wide(2)])),
+      pipeWait(),stop(89,.9,gun('D5K'),...(engine?[]:[kill(33,2)])),
+      stop(73,2.05,...(engine?[]:[kill(11,1),kill(12,2)])),
+      stop(71,.86,...(engine?[{...kill(10,3),fireWide:true}]:[])),
       stop(69,1.45,kill(9,engine?4:2)),
-      stop(68,1.05,kill(15,engine?5:3),...(engine?[]:[kill(16,2)])),
-      stop(67,.7,...(engine?[wide(4)]:[])),
+      stop(68,1.05,kill(15,engine?4:3),...(engine?[]:[kill(16,2)])),
+      stop(67,.7,...(engine?[{...kill(16,3),fireWide:true}]:[])),
       stop(157,1.7,watch('Tracker'),{type:'bug'},gun('D5K')),
-      stop(131,2.8),stop(135,1.9,gun('Phantom')),
-      stop(83,engine?1.2:.95,...(engine?[]:[kill(0,2),kill(2,2)]),kill(1,engine?7:4)),
-      bomb('bridge',engine ? .75 : .6,watch('Defuser')),stop(135,engine?1.3:1.17),stop(176,engine?4.6:4.31)
+      stop(131,2.8),stop(135,1.9,...(engine?[{...wide(3),mode:'approach'}]:[gun('Phantom')])),
+      stop(83,engine?1.2:.95,...(engine?[]:[kill(0,2),kill(2,2)]),kill(1,4)),
+      bomb('bridge',engine ? .75 : .6,watch('Defuser')),stop(135,engine?1.3:1.17),stop(176,engine?3.6:4.5)
     ];
   }
   if(key==='aceSA'||key==='introSA'){
@@ -214,25 +223,26 @@ function recordRoute(key='ace00'){
       stop(143,3.25),stop(131,intro?1.25:1.8),stop(62,intro ? .55 : .8,kill(8,intro?4:1)),
       stop(157,2.15,watch('Tracker'),{type:'bug'},gun('D5K')),
       // The two bridge witnesses can stand between Bond and T1.
-      ...(intro?[stop(66,.65,kill(2,4),kill(0,4),kill(1,4))]:[]),
+      // Fire just before pad 66, while the bridge corridor is still visible.
+      ...(intro?[{...stop(66,.65,kill(2,4),kill(0,4),kill(1,4)),x:-248,z:-1577}]:[]),
       stop(67,.8,kill(15,intro?2:3),kill(16,2)),
       stop(69,1.26,kill(9,intro?3:1)),
       stop(73,1.67),stop(88,2.1,kill(31,intro?2:3)),
       stop(100,2.2,...(intro?[kill(19,6),kill(18,4)]:[kill(19,1)])),
       stop(103,1.1,kill(20,intro?5:3)),
-      stop(119,2.3,kill(22,intro?6:1)),
+      stop(119,2.3,kill(22,1)),
       stop(118,intro ? .65 : 1.24,kill(24,intro?8:2)),
       stop(117,intro?1.42:1.92,intro?kill(23,8):wide(2),watch('Defuser')),stop(114,intro ? .6 : 1.3),
       bomb('engine',intro?1.25:1.6),
-      stop(120,1.95),stop(89,2.2,...(intro?[]:[gun('Phantom'),wide(5)])),
-      stop(73,2.25,...(intro?[]:[wide(8)])),
-      stop(140,intro?2.2:2.06),stop(82,.93,...(intro?[]:[kill(1,5)])),
-      bomb('bridge',.6,...(intro?[]:[watch('Defuser')])),stop(135,1.14),stop(176,4.25)
+      stop(120,1.7),pipeWait(),stop(89,.9,...(intro?[]:[gun('Phantom'),wide(5)])),
+      stop(73,2.05,...(intro?[]:[wide(8)])),
+      stop(140,intro?2.2:1.85),stop(82,.93,...(intro?[]:[kill(1,5)])),
+      bomb('bridge',.6,...(intro?[]:[watch('Defuser')])),stop(135,1.14),stop(176,intro?5.5:4.55)
     ];
   }
   return [
     // Estimated end of the running PP7 burst on the main deck under the bridge.
-    {...stop(171,3.2,gun('PP7'),{...wide(4),mode:'approach'},gun('D5K')),x:15,z:105},
+    lure(3.2),
     stop(73,3.75,wide(1)),
     stop(88,2.15),
     stop(100,2.35,wide(1)),
@@ -242,9 +252,9 @@ function recordRoute(key='ace00'){
     stop(117,2.03),
     stop(114,1.55,watch('Defuser')),
     {...stop(61,1.64,{type:'defuse',target:'engine'},gun('Phantom')),...defusePosition('engine')},
-    stop(120,1.99,{...wide(4),mode:'floor'}),
-    stop(89,2.35),
-    stop(73,2.33,gun('D5K'),kill(11,4)),
+    stop(120,1.8,{...wide(4),mode:'floor'}),
+    pipeWait(),stop(89,1),
+    stop(73,2.15,gun('D5K'),kill(11,4)),
     stop(71,0.89,kill(10,3)),
     stop(69,1.48,kill(9,3)),
     stop(68,1.1,kill(15,4)),
@@ -255,7 +265,7 @@ function recordRoute(key='ace00'){
     stop(83,1.22,kill(1,4)),
     {...stop(60,0.8,watch('Defuser'),{type:'defuse',target:'bridge'}),...defusePosition('bridge')},
     stop(135,1.31),
-    stop(176,4.7)
+    stop(176,5.55)
   ];
 }
 function example(order=[4,5,1,2,3,6]){
@@ -295,8 +305,8 @@ class Simulation {
     this.doors=World.doors.map(d=>new Door(d));this.doorWait=0;
     this.shots=0;this.heard=0;this.kills=0;this.recentObservers=0;this.witnessAlerts=0;
     this.bond={...World.pads[176],id:-1,path:[],state:'ready',radius:bondRadius};
-    this.people=stage.actors.map(([id,pad,ai,partner,hearing])=>({
-      ...World.pads[pad],id,ai,partner,hearing,state:ai===1026?'captive':ai===1027?'aiming':'idle',
+    this.people=stage.actors.map(([id,pad,ai,partner,hearing,vision,flags])=>({
+      ...World.pads[pad],id,ai,partner,hearing,vision,canClone:!!(flags&4),state:ai===1026?'captive':ai===1027?'aiming':'idle',
       next:0,path:[],blocked:0,lastVisible:0,rolls:0,radius:npcRadius,contests:0
     }));
     this.actor=Object.fromEntries(this.people.map(a=>[a.id,a]));
@@ -309,7 +319,7 @@ class Simulation {
       const g=this.actor[pairIds[0]];
       g.ai=2;g.firstHit=0;
       this.log('Intro · T1 wounded, H1 still captive');
-      this.alert(g,false,true);
+      this.alert(g,false,'hit');
       g.notifyIndex=0;
       this.notifyWitnesses(g);
     }
@@ -358,7 +368,8 @@ class Simulation {
       const dx=this.bond.x-g.x,dz=this.bond.z-g.z;
       const d=hearingDistance(this.bond,g)*scale;
       const angle=Math.acos(Math.min(1,Math.max(-1,(g.dx*dx+g.dz*dz)/(Math.hypot(dx,dz)||1))));
-      if(angle>=110*Math.PI/180||d>=3000*scale)return false;
+      // Frigate uses the fogless table. The rendering far plane is not a sight cap.
+      if(angle>=110*Math.PI/180||d>=Math.max(200,100*g.vision)*scale)return false;
       let difficulty=Math.floor(d/scale*30/16000);
       if(angle>Math.PI/4)difficulty*=1+Math.floor((angle-Math.PI/4)*12/Math.PI);
       if(this.rng.next()%(1+difficulty))return false;
@@ -387,28 +398,33 @@ class Simulation {
       if(g.state!=='idle')continue;
       this.witnessAlerts++;
       this.log(label(g.id)+' saw '+label(victim.id)+(victim.dead?' die':' get shot'));
-      this.alert(g,false,true);
+      this.alert(g,false,'witness');
     }
     if(victim.notifyIndex>=this.people.length)victim.notifyIndex=null;
   }
-  alert(g,heard=false,witness=false){
-    const newSound=heard&&(!g.lastHeard||this.tick-g.lastHeard>30);
-    // chrlvAlertGuardToPlayerPosition updates memory, not the active go-to.
-    if(heard)this.remember(g,true);
-    if(g.state==='chasing'&&g.path.length){
-      if(newSound&&this.record)this.log(label(g.id)+' heard '+this.item+' · continuing pursuit');
+  markAlert(g,cause){
+    g.alertCause=cause;g.alertTick=this.tick;
+  }
+  standDown(g){
+    g.state='idle';g.next=this.tick+6;
+    g.alertCause=null;g.pendingSound=null;
+  }
+  alert(g,heard=false,cause='near miss'){
+    if(heard){
+      if(g.ai!==2)return;
+      // Update memory without redirecting a run or restarting its label.
+      this.remember(g,true);
+      if(g.state==='idle'&&!g.pendingSound)
+        g.pendingSound={item:this.item,distance:Math.round(hearingDistance(this.bond,g))};
       return;
     }
-    if(g.state!=='idle'){
-      if(newSound&&this.record)this.log(label(g.id)+' heard '+this.item+' · updated target');
-      return;
-    }
-    g.state='alert';
-    if(heard||witness)g.pointed=true;
-    // A sound or a witness flag is consumed on the next AI update.
-    if(!heard&&!witness)g.next=this.tick+12+this.rng.next()%40;
-    if(heard)this.heard++;
-    this.log(label(g.id)+' alerted'+(heard?' · heard '+this.item+' at '+Math.round(hearingDistance(this.bond,g))+' units':''));
+    if(g.state!=='idle')return;
+    if(cause==='near miss'){g.nearMiss=true;return;}
+    g.pendingSound=null;g.state='alert';
+    this.markAlert(g,cause);
+    g.pointed=true;
+
+    this.log(label(g.id)+' alerted · '+cause);
   }
   line(a,b,kind){
     if(this.record)this.lines.push({a:{...a},b:{...b},kind,until:this.tick+9});
@@ -443,11 +459,19 @@ class Simulation {
   }
   fire(action,round){
     const b=this.bond,kill=action.type==='kill',target=kill&&this.actor[action.id];
+    if(round===1&&kill)this.burstWide=false;
+    // A recorded burst continues into empty space if the target left the lane.
+    if(kill&&this.burstWide)return this.fire({type:'miss',shots:action.shots},round);
     if(!sound[this.item]||kill&&(!target||target.dead||!this.visible(b,target))){
       if(round>1&&target?.state==='hit'){
         // Frigate ai_2 transfers a wounded taker to the standard guard list.
         target.ai=2;target.state='idle';target.next=this.tick+dt;
-        this.alert(target,false,true);
+        this.alert(target,false,'hit');
+      }
+      if(kill&&action.fireWide&&sound[this.item]){
+        this.burstWide=true;
+        this.missed++;this.log(label(action.id)+' out of sight · firing wide');
+        return this.fire({type:'miss',shots:action.shots},round);
       }
       this.log('Shot skipped · '+(target?label(target.id)+' unavailable or obscured':'equip a weapon'));
       this.missed++;return false;
@@ -455,7 +479,9 @@ class Simulation {
     const down=!kill&&(action.mode==='approach'||action.mode==='floor');
     const angle=kill||down?0:this.execution.next()/4294967296*Math.PI*2;
     const end=kill?target:down?b:{x:b.x+800*Math.cos(angle),z:b.z+800*Math.sin(angle)};
-    this.line(b,end,'bond');
+    // Keep the colour cycle continuous across overlapping muzzle flashes.
+    if(!(this.firingUntil>this.tick))this.firingStart=this.tick;
+    this.firingUntil=this.tick+9;
     this.shots++;
     const lethal=kill&&round===defaultShots(action);
     if(kill&&round===1){
@@ -710,7 +736,7 @@ class Simulation {
         if(a.magic){
           a.lastVisible=this.tick;a.magic=false;a.traveled=0;a.bump=this.tick;
           this.contests++;a.contests++;
-          if(this.record)this.landings.push({goal,id:a.id,until:this.tick+50});
+          if(this.record&&a.ai===1026)this.landings.push({goal,id:a.id,until:this.tick+50});
           const id=World.pads.indexOf(goal);
           this.log(label(a.id)+' blocked by '+(other.id<0?'Bond':label(other.id))+
             (id<0?' at landing':' at pad '+id.toString(16).toUpperCase())+' · walking');
@@ -761,6 +787,15 @@ class Simulation {
     const b=this.bond,stop=this.route[this.index];
     if(!stop)return;
     if(b.path.length)this.move(b,this.speed);
+    const room=World.tiles[b.t].room;
+    if(room!==boatRoom&&room!==rampRoom)this.leftBoat=true;
+    if(this.leftBoat&&room===boatRoom){
+      this.boat=this.finish=this.tick;
+      this.index=this.route.length;
+      b.path=[];b.waiting=null;b.state='finished';
+      this.log('Back in Boat at '+clockLabel(this.boat/60));
+      return;
+    }
     if(this.tick<this.ready)return;
     if(b.path.length){
       // Lead a floor burst so its last round lands at the stop. Keep moving
@@ -776,7 +811,7 @@ class Simulation {
       }else if(burst?.type!=='miss'||burst.mode!=='approach')return;
       else if(!this.round){
         const length=b.path.reduce((d,p,i)=>d+World.dist(p,b.path[i-1]||b),0);
-        if(length>this.speed*shotInterval(this.item)*(defaultShots(burst)-1)+1e-6)return;
+        if(length>this.speed*(burst.interval||shotInterval(this.item))*(defaultShots(burst)-1)+1e-6)return;
       }
     }else if(b.state==='moving'){
       this.log('Waypoint '+(this.index+1));b.state='acting';
@@ -792,7 +827,7 @@ class Simulation {
       this.round=(this.round||0)+1;
       if(this.fire(act,this.round)&&this.round<defaultShots(act))this.action--;
       else this.round=0;
-      this.ready=this.tick+shotInterval(this.item);
+      this.ready=this.tick+Math.max(shotInterval(this.item),act.interval||0);
     }
   }
   threaten(g){
@@ -800,19 +835,166 @@ class Simulation {
     g.state='threat';g.next=this.tick+(this.required===5?120:150);
     this.log(label(g.id)+' spotted Bond');
   }
+  // Action clocks use game ticks. AI sleeps through the clip and stand blend.
+  reaction(g,state,name,duration,merge=16,extra={}){
+    const end=this.tick+dt*Math.ceil(duration/dt);
+    g.state=state;g.next=end+sleepTicks(merge);
+    g.reaction={name,start:this.tick,end,merge,...extra};
+    if(this.record)this.log(label(g.id)+' · '+name.replaceAll('_',' '));
+  }
+  combatStep(g,x,z){
+    const p={x:g.x+x,z:g.z+z};
+    p.t=World.stepTile(g,p,g);
+    if(!World.contains(World.tiles[p.t],p)||!World.walkable(g,p,g.radius)||
+       this.blocker(g,p)||this.doors.some(d=>d.blocks(g,p)||d.obstructs(g,p)))return false;
+    Object.assign(g,p);return true;
+  }
+  lateral(g,kind,range){
+    // Hops and steps use model heading. Rolls and side runs use the target.
+    const target=kind==='roll'||kind==='jog',b=this.bond;
+    const heading=target?Math.atan2(b.x-g.x,b.z-g.z):Math.atan2(g.dx,g.dz);
+    const initial=this.rng.next()&1?1:-1;
+    for(const side of [initial,-initial]){
+      const x=side*Math.cos(heading)*range*scale,z=-side*Math.sin(heading)*range*scale;
+      const probe={...g};
+      // Test the full clearance probe without moving the live actor.
+      const steps=Math.ceil(range/15);
+      let clear=true;
+      for(let i=0;i<steps;i++){
+        const p={x:probe.x+x/steps,z:probe.z+z/steps};
+        p.t=World.stepTile(probe,p,g);
+        if(!World.contains(World.tiles[p.t],p)||!World.walkable(probe,p,g.radius)||
+           this.blocker(g,p,false,probe)||this.doors.some(d=>d.blocks(probe,p)||d.obstructs(probe,p))){
+          clear=false;break;
+        }
+        Object.assign(probe,p);
+      }
+      if(clear)return {x,z,side};
+    }
+    return null;
+  }
+  fireClip(g,clip,shift){
+    const [name,start,end,first,last]=clip;
+    this.rng.next(); // hand selection
+    this.rng.next(); // automatic weapon burst field
+    // Short rolls slow to 0.1 inside the firing window.
+    const slow=shift?Math.max(0,60-2*(last-first)):0;
+    const windup=2*(first-start),extra=dt*Math.ceil(.8*slow/dt);
+    // The two short rolls switch to the right-roll recovery at frame 104.
+    const recovery=shift&&stage.fire.roll.indexOf(clip)>=2
+      ? (stage.fire.roll[1][2]-stage.fire.roll[1][4])/.7 : 2*(end-last);
+    this.reaction(g,'taking aim',name,2*(last-start)+extra+recovery,16,{
+      first:windup,last:2*(last-start)+extra,shift,travel:windup
+    });
+  }
   attack(g){
-    const b=this.bond,d=World.dist(b,g),interrupted=g.state==='chasing';
-    // m_RunToBond sets DONT_POINT before running. Only a direct first
-    // sighting can select the pointing animation instead of a shot.
+    const b=this.bond,dx=b.x-g.x,dz=b.z-g.z;
+    const d=Math.hypot(dx,dz,propY(g)-propY(b))/scale;
+    const angle=Math.atan2(dx,dz)-Math.atan2(g.dx,g.dz),front=Math.cos(angle);
+    const interrupted=g.state==='chasing';
     const point=!interrupted&&!g.pointed&&this.rng.byte()<=32;
-    g.pointed=true;g.state=point?'pointing':'firing';
-    g.path=[];g.segment=null;g.pursuing=null;g.blocked=0;g.waiting=null;
-    g.magic=false;g.startTravel=false;g.traveled=0;g.lastVisible=this.tick;
-    if(d){g.dx=(b.x-g.x)/d;g.dz=(b.z-g.z)/d;}
-    // Approximate the attack animation with one action and a recovery interval.
-    g.next=this.tick+20+this.rng.next()%36;
-    if(interrupted&&this.record)this.log(label(g.id)+' spotted Bond · stopped to fire');
-    if(!point){this.line(g,b,'guard');this.hits++;}
+    g.pointed=true;g.path=[];g.segment=null;g.pursuing=null;g.blocked=0;g.waiting=null;
+    g.magic=false;g.startTravel=false;g.traveled=0;g.lastVisible=this.tick;g.turn=0;
+    if(interrupted&&this.record)this.log(label(g.id)+' spotted Bond · stopped pursuit');
+    // PointAtBond tests the original facing, even on a successful AI roll.
+    if(point){
+      if(front>Math.cos(Math.PI/18))this.reaction(g,'pointing','spotting_bond',(52-10)/.6,26);
+      else {g.state='alert';g.next=this.tick+dt;}
+      return;
+    }
+    // m_AttackBond. Each TRY can fail. Walk and run share the same byte.
+    this.rng.next(); // TRYThrowingGrenade, grenadeprob=0 on Frigate
+    const lateral=Math.abs(front)>Math.SQRT1_2,ready=this.tick-(g.lastWalk||0)>=181;
+    let shift;
+    if(this.rng.byte()<=10&&d>=200&&(shift=this.lateral(g,'roll',200))){
+      const index=(shift.side<0?0:1)+(this.rng.next()&1?0:2);
+      return this.fireClip(g,stage.fire.roll[index],shift);
+    }
+    if(this.rng.byte()<=10&&lateral&&(shift=this.lateral(g,'hop',200))){
+      const variant=this.rng.next()&1;
+      const frames=shift.side<0?(variant?49-5:173-130):(variant?63-20:136-91);
+      return this.reaction(g,'jumping','side_hop',frames/.5,16,{shift});
+    }
+    if(this.rng.byte()<=25&&lateral&&(shift=this.lateral(g,'step',100))){
+      const slide=this.rng.next()&1;
+      return this.reaction(g,'sidestepping',slide?'slide':'side_step',
+        slide?((shift.side<0?34:32)-5)/.7:(27-5)/.55,10,{shift});
+    }
+    if(this.rng.byte()<=50&&ready&&(shift=this.lateral(g,'jog',200+200*this.rng.next()/4294967295))){
+      const length=Math.hypot(shift.x,shift.z),travel=length-30*scale;
+      shift.x*=travel/length;shift.z*=travel/length;
+      return this.reaction(g,'sidestepping','side_run',travel/guardSpeed,16,{shift,jog:true});
+    }
+    const walk=this.rng.byte();
+    if(walk<=127&&ready&&d>=1000){
+      const duration=120+this.rng.next()%(this.required===5?400:200);
+      this.rng.next(); // attackwalk hand
+      return this.reaction(g,'advancing',walk<=64?'fire_walking':'fire_running',duration+1,16,{
+        advance:runSpeed(walk<=64?stage.motion.walkFire:stage.motion.runFire),first:31,last:duration+1
+      });
+    }
+    const group=this.rng.byte()>127?'crouched_rifle':'rifle';
+    const sector=Math.round(angle*16/Math.PI)&31;
+    const pool=stage.fire[group+stage[group][sector]];
+    let i=this.rng.next()%pool.length;
+    if(pool[i]===g.lastClip)i=(i+1)%pool.length;
+    this.fireClip(g,g.lastClip=pool[i]);
+  }
+  tickReaction(g){
+    const r=g.reaction,b=this.bond,age=this.tick-r.start;
+    if(this.tick<r.end){
+      if(r.first!=null)faceWaypoint(g,b);
+      if(r.jog&&r.shift)faceWaypoint(g,{x:g.x+r.shift.x,z:g.z+r.shift.z});
+      if(r.shift){
+        const duration=r.travel||r.end-r.start;
+        const fraction=(Math.min(age,duration)-Math.min(age-dt,duration))/duration;
+        if(fraction>0&&!this.combatStep(g,r.shift.x*fraction,r.shift.z*fraction)){
+          r.shift=null;
+          if(r.jog)r.end=this.tick;
+        }
+        if(r.jog)g.lastWalk=this.tick;
+      }
+      if(r.advance){
+        g.lastWalk=this.tick;
+        if((Math.abs(g.x-b.x)<300*scale&&Math.abs(g.z-b.z)<300*scale)||
+           !this.combatStep(g,g.dx*r.advance*dt,g.dz*r.advance*dt))r.end=this.tick;
+      }
+      if(this.tick<r.end){
+        if(age>=r.first&&age<r.last){
+          // chrlvTickAttackCommon cuts to recovery after ten firing frames
+          // if the last valid aim trails the fire command by over 30 ticks.
+          if(!r.advance&&age>r.first+20&&this.tick-dt-(r.aimedAt||0)>30){
+            r.end-=r.last-age;r.last=age;g.next=r.end+sleepTicks(r.merge);
+            g.state='recovering';return;
+          }
+          // chrlvFireWeapon increments firecount per firing update. Both
+          // Frigate automatics use RATE 4 and require recent target sight.
+          if(this.tick-(g.lastSeen||0)<=120){
+            g.fireCount=(g.fireCount||0)+1;
+            if(g.fireCount%4===0){
+              if(g.state!=='firing'&&this.record)this.log(label(g.id)+' opened fire');
+              g.state='firing';this.hits++;
+              if(this.visible(g,b)){
+                this.remember(g);
+                const x=b.x-g.x,z=b.z-g.z,d=Math.hypot(x,z,propY(g)-propY(b))/scale;
+                const limit=Math.PI/(d>1600?167.5:d>800?83.5:d>400?42:d>200?21:12.5);
+                if(g.dx*x+g.dz*z>Math.cos(limit)*Math.hypot(x,z))r.aimedAt=this.tick;
+              }else r.aimedAt=this.tick; // blind fire branch in chrlvFireWeapon
+            }
+          }
+        }else if(age>=r.last)g.state='recovering';
+        return;
+      }
+    }
+    if(!r.blending){
+      r.blending=true;g.state='recovering';g.next=this.tick+sleepTicks(r.merge);
+      g.wallCount=180+this.rng.next()%120;
+    }
+    if(this.tick<g.next)return;
+    g.reaction=null;
+    if(r.surprise)return this.pursue(g);
+    if(this.sees(g))return this.attack(g);
+    this.pursue(g);
   }
   pursue(g){
     // chrGoToBond samples Bond's position when plotting the course.
@@ -820,9 +1002,9 @@ class Simulation {
     g.pointed=true;
     const path=this.recentObservers<10?World.npcPath(g,goal):[];
     if(!path.length){
-      g.state='idle';g.next=this.tick+6;return;
+      this.standDown(g);return;
     }
-    if(this.record&&(g.state==='firing'||g.state==='pointing'))this.log(label(g.id)+' lost sight · pursuing Bond');
+    if(this.record&&g.state==='recovering')this.log(label(g.id)+' lost sight · pursuing Bond');
     g.state='chasing';g.pursuing=goal;g.path=path;g.startTravel=true;
     g.turn=0;g.age=this.rng.next()%100; // plot_course_for_actor
     g.segment=null;g.traveled=0;g.blocked=0;
@@ -849,19 +1031,39 @@ class Simulation {
       }
       return;
     }
+    if(g.reaction)return this.tickReaction(g);
     // m_RunToBond yields once per update, checking sight before moving again.
     if(g.state==='chasing'&&g.path.length){
       if(this.sees(g))return this.attack(g);
+      g.lastWalk=time; // chrlvTickGoPos also runs during offscreen travel
       this.move(g,guardSpeed);
       return;
     }
     if(time<g.next)return;
     const seen=this.sees(g);
     if(g.state==='idle'){
+      // m_StandardGuard checks IFISeeBond before IFIHeardBondRecently.
+      const sound=g.pendingSound,near=g.nearMiss;g.pendingSound=null;g.nearMiss=false;
       if(seen){
+        this.markAlert(g,'seen');
         this.log(label(g.id)+' alerted · spotted Bond');
         if(g.ai===5)g.ai=2;
         return this.attack(g);
+      }
+      if(sound){
+        this.markAlert(g,'heard');this.heard++;
+        this.log(label(g.id)+' alerted · heard '+sound.item+' at '+sound.distance+' units');
+        // m_TryCloneSendOrRunToBond falls through to RunToBond for every
+        // Frigate guard. No GuardRecord has GUARD_SETUP_FLAG_CHR_CLONE.
+        return this.pursue(g);
+      }
+      if(near){
+        this.markAlert(g,'near miss');g.ai=2;
+        this.log(label(g.id)+' alerted · near miss');
+        if(this.rng.byte()>127)return this.attack(g);
+        const end=[38,66,96][this.rng.next()%3];
+        const flip=this.rng.next()&1;
+        return this.reaction(g,'startled','look_around',(end-17)/.6,16,{surprise:true,flip});
       }
       // m_StandardGuard calls m_IdleAnimations on bytes 0 and 1. An idle
       // animation still allows detection but suppresses the next idle roll.
@@ -879,7 +1081,7 @@ class Simulation {
     if(g.state==='chasing'){
       g.magic=false;g.pursuing=null;
       if(!(g.lastHeard>0&&time-g.lastHeard<600)||World.dist(g,b)<15&&Math.abs(floorY(g)-floorY(b))<75){
-        g.state='idle';g.next=time+6;return;
+        this.standDown(g);return;
       }
     }
     this.pursue(g);
@@ -959,7 +1161,7 @@ class Simulation {
   result(){
     const sec=n=>n==null?null:n/60;
     const row={seed:this.cfg.seed,difficulty:this.cfg.difficulty,speed:this.cfg.speed,jitter:this.cfg.jitter,
-      limit:this.cfg.limit,objective:sec(this.objective),route:sec(this.finish),watch:sec(this.clock-this.tick),
+      limit:this.cfg.limit,objective:sec(this.objective),route:sec(this.finish),boat:sec(this.boat),watch:sec(this.clock-this.tick),
       hostageWait:this.finish==null||this.objective==null?null:sec(Math.max(0,this.objective-this.finish)),
       watchTransitions:sec(this.watchTime),priorPauses:this.cfg.previous||0,contests:this.contests,detours:this.detours,
       bug:sec(this.gadgets.heli),bridge:sec(this.gadgets.bridge),engine:sec(this.gadgets.engine),

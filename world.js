@@ -214,12 +214,18 @@ const World = (() => {
     }
     return tile.walls=out;
   }
+  const pipeLine=x=>-1127+(x-140)*.12;
+  const pipeGap=[108,140,172].map(x=>{
+    const p={x,z:pipeLine(x)};
+    p.t=tiles.find(t=>(t.room===16||t.room===18)&&contains(t,p)).t;
+    return p;
+  });
   function clipsWall(tile,a,b,r){
     for(const e of walls(tile)){
       const u=e.a,v=e.b;
       // The middle pipe slit in room 16 is narrower than Bond. Only the
       // short centred crossing can pass the two facing pipe edges.
-      const gap=p=>p.x>=105&&p.x<=177&&Math.abs(p.z-(-1127+(p.x-140)*.12))<2;
+      const gap=p=>p.x>=105&&p.x<=177&&Math.abs(p.z-pipeLine(p.x))<2;
       if(tile.y===181&&u.x>=129&&u.x<=149&&v.x>=129&&v.x<=149&&
         u.z>=-1149&&u.z<=-1105&&v.z>=-1149&&v.z<=-1105&&gap(a)&&gap(b))continue;
       if(distanceSquared(a,u,v)<r*r||distanceSquared(b,u,v)<r*r||
@@ -265,10 +271,7 @@ const World = (() => {
         if(!bins.has(k))bins.set(k,[]);
         bins.get(k).push(points.length);points.push(p);
       }
-      for(const x of [108,140,172]){
-        const p={x,z:-1127+(x-140)*.12};
-        add({...p,t:tiles.find(t=>t.room===16&&contains(t,p)||t.room===18&&contains(t,p)).t});
-      }
+      for(const p of pipeGap)add({...p});
       for(const p of corners(r))add(p);
       for(const t of tiles)if(!t.flat){
         if(t.room===50)for(let x=-310;x<=310;x+=50)for(let z=50;z<=370;z+=50)add({x,z,t:t.t});
@@ -423,5 +426,5 @@ const World = (() => {
     return result;
   }
   const exits=[143,145,147,148,168,169],escapePath=(a,id)=>npcPath(a,pads[id]);
-  return {scale,npcRadius,tiles,pads,doors,objects,obstruction,walkable,exits,dist,mix,contains,trace,crosses,path,escapePath,stepTile,npcPath,waypointRoute};
+  return {scale,npcRadius,pipeCentre:pipeGap[1],tiles,pads,doors,objects,obstruction,walkable,exits,dist,mix,contains,trace,crosses,path,escapePath,stepTile,npcPath,waypointRoute};
 })();

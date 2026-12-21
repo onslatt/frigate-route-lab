@@ -17,8 +17,9 @@ $pads = foreach ($m in [regex]::Matches($setup,'(?m)^    \{ \{(.+?)\}, \{(.+?)\}
     }
     ,($values + $id)
 }
-$actors = foreach ($m in [regex]::Matches($setup,'Guard; index = \d+ \*/\s*.*?_mkword\((\d+), (\d+)\), _mkword\(\d+, (\d+)\), 0xffff(\w+), _mkword\((\d+),')) {
-    ,@([int]$m.Groups[1].Value,[int]$m.Groups[2].Value,[int]$m.Groups[3].Value,[Convert]::ToInt32($m.Groups[4].Value,16),([int]$m.Groups[5].Value / 1000.0))
+# GuardRecord offsets 0x10, 0x12 and 0x14 supply hearing, vision and setup flags.
+$actors = foreach ($m in [regex]::Matches($setup,'Guard; index = \d+ \*/\s*.*?_mkword\((\d+), (\d+)\), _mkword\(\d+, (\d+)\), 0xffff(\w+), _mkword\((\d+), (\d+)\), _mkword\((0x[\da-fA-F]+|\d+),')) {
+    ,@([int]$m.Groups[1].Value,[int]$m.Groups[2].Value,[int]$m.Groups[3].Value,[Convert]::ToInt32($m.Groups[4].Value,16),([int]$m.Groups[5].Value / 1000.0),[int]$m.Groups[6].Value,[int]$m.Groups[7].Value)
 }
 $bounds = [regex]::Matches($setup,'(?m)^    \{ \{.+?\}, \{(.+?)\}, \{.+?\}, ".*?", 0, \{(.+?)\}')
 $base = $pads.Count - $bounds.Count
@@ -111,4 +112,30 @@ function Read-PathTable($name) {
 if ($base -ne 177 -or $doors.Count -ne 29 -or $objects.Count -ne 64) { throw "Unexpected placement counts $base $($doors.Count) $($objects.Count)" }
 $data = [ordered]@{tiles=$tiles;pads=$pads[0..176];actors=$actors;doors=$doors;objects=$objects;paths=$paths;deaths=$deaths;groups=@(Read-PathTable 'indeces');links=@(Read-PathTable 'neighbors')}
 $data.motion = $motion
+# chrlvInitActAttack indexes the direction lists in 32 sectors. Keep the
+# table order since consecutive attacks skip a repeated entry.
+$clips = [ordered]@{}
+foreach ($table in [regex]::Matches($chr,'(?s)struct weapon_firing_animation_table ((?:crouched_)?rifle_firing_animation_group\d|D_80030078)\[\] = \{(.*?)\};')) {
+    $key = $table.Groups[1].Value.Replace('_firing_animation_group','').Replace('D_80030078','roll')
+    $clips[$key] = @(foreach ($row in [regex]::Matches($table.Groups[2].Value,'\{ PTR_ANIM_(\w+),([^}]+)\}')) {
+        $name = $row.Groups[1].Value
+        $f = $row.Groups[2].Value.Split(',')
+        $end = [double]$f[4]
+        if ($end -lt 0) {
+            $len = [regex]::Match($animations,"PTR_ANIM_ENTRY_$name,\s*0x(\w{4})").Groups[1].Value
+            if (!$len) {throw "Missing attack animation $name"}
+            $end = [Convert]::ToInt32($len,16)-1
+        }
+        ,@($name,[double]$f[3],$end,[double]$f[5],[double]$f[6])
+        if ($key -eq 'roll' -and $name -eq 'fire_roll_right2') {break}
+    })
+}
+$data.fire = $clips
+foreach ($group in 'rifle','crouched_rifle') {
+    $directions = [regex]::Matches($chr,"&ptr_${group}_firing_animation_group(\d)")
+    if ($directions.Count -ne 32) {throw "Unexpected $group direction table"}
+    $data[$group] = -join ($directions | ForEach-Object { $_.Groups[1].Value })
+}
+$data.motion.walkFire = Read-RunSpeed 'fire_walking'
+$data.motion.runFire = Read-RunSpeed 'fire_running'
 Set-Content -Encoding ASCII -LiteralPath "$PSScriptRoot/stage.js" -Value ("const stage=" + ($data | ConvertTo-Json -Depth 5 -Compress) + ";")

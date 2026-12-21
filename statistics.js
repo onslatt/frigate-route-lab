@@ -4,9 +4,6 @@
 function readyByDisplay(rows,target){
   return rows.filter(r=>r.route!=null&&r.objective!=null&&Math.floor(Math.max(r.route,r.objective))<=target).length;
 }
-function clockLabel(seconds){
-  return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
-}
 function percent(x){
   return (100*x).toFixed(x>0&&x<.01||x>.99&&x<1?2:1)+'%';
 }
