@@ -4,10 +4,24 @@ function download(name,data,type){
   a.href=URL.createObjectURL(new Blob([data],{type}));
   a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
-function plan(){return {version:1,preset:$('preset').value,target:clamp($('target').value),settings:config(),route:structuredClone(route)};}
+let routeName='';
+function plan(){
+  const key=$('preset').value;
+  return {version:1,preset:Object.hasOwn(presets,key)?key:'',name:routeName,
+    target:clamp($('target').value),settings:config(),route:structuredClone(route)};
+}
+function setRouteName(name=''){
+  routeName=name;
+  custom.textContent='Custom route';
+  $('sharedRoute').hidden=true;$('versionNotice').hidden=true;
+  $('filename').value=name||'frigate-route';
+}
+const maxRouteStops=1000;
 function restore(data){
-  if(data.version!==1||!Array.isArray(data.route)||data.route.length>1000||
-    !['00A','SA'].includes(data.settings?.difficulty))throw Error('Invalid route file');
+  if(data.version!==1||!Array.isArray(data.route)||data.route.length>maxRouteStops||
+    !['00A','SA'].includes(data.settings?.difficulty)||
+    (data.name!=null&&(typeof data.name!=='string'||data.name.length>100))||
+    (data.preset!=null&&typeof data.preset!=='string'))throw Error('Invalid route file');
   data.settings.previous??=0;
   data.settings.intro??=false;
   if(typeof data.settings.intro!=='boolean')throw Error('Invalid intro setting');
@@ -28,7 +42,7 @@ function restore(data){
       if(a.mode!=null&&(a.type!=='miss'||!['wide','floor','approach'].includes(a.mode)))throw Error('Invalid shot mode');
       if(a.shots!=null&&(!Number.isInteger(a.shots)||a.shots<1||a.shots>maxShots))throw Error('Invalid shot count');
       if(!(a.type==='miss'||a.type==='quick'||a.type==='bug'||a.type==='defuse'&&['bridge','engine'].includes(a.target)||
-        a.type==='switch'&&Object.hasOwn(sound,a.item)||
+        a.type==='switch'&&typeof a.item==='string'&&Object.hasOwn(sound,a.item)||
         a.type==='wait'&&duration(a.seconds)||
         a.type==='equip'&&duration(a.seconds)&&items.includes(a.item)&&(a.ticks==null||Number.isInteger(a.ticks)&&a.ticks>=0&&a.ticks<=36000)||
         a.type==='kill'&&Number.isInteger(a.id)&&sim.actor[a.id]&&!hostageIds.includes(a.id)&&['head','chest'].includes(a.part)))
@@ -41,6 +55,7 @@ function restore(data){
       Object.assign(stop,defusePosition(a.target));
   }
   compile(data.route);
+  setRouteName(data.name??'');
   $('preset').value=Object.hasOwn(presets,data.preset)?data.preset:'';
   $('demo').disabled=!$('preset').value;
   $('intro').checked=data.settings.intro;
@@ -48,14 +63,13 @@ function restore(data){
   for(const k of ['speed','jitter','seed','limit','difficulty','previous','burst'])$(k).value=data.settings[k];
   route=structuredClone(data.route);selected=route.length?0:-1;update();fit(-1);
 }
-$('save').onclick=()=>{$('saveDialog').showModal();$('filename').select();};
 $('saveCancel').onclick=()=>$('saveDialog').close();
 $('saveForm').onsubmit=e=>{
   e.preventDefault();
   const name=$('filename').value.trim().replace(/\.json$/i,'').replace(/[<>:"/\\|?*]/g,'_').replace(/[. ]+$/,'');
   if(!name)return $('filename').focus();
   $('filename').value=name;
-  download(name+'.json',JSON.stringify(plan(),null,2),'application/json');
+  download(name+'.json',JSON.stringify({...plan(),name},null,2),'application/json');
   $('saveDialog').close();
 };
 $('load').onclick=()=>$('file').click();
@@ -80,6 +94,7 @@ function setTarget(seconds){
   if(rows.length&&!busy)report();
 }
 function loadRoute(stops,key=''){
+  setRouteName();
   const preset=presets[key];
   $('preset').value=key;
   $('demo').disabled=!preset;
@@ -91,6 +106,7 @@ function loadRoute(stops,key=''){
   route=stops;selected=route.length?0:-1;update();fit(-1);
 }
 $('preset').onchange=$('demo').onclick=()=>{
+  if($('preset').value.startsWith('saved:'))return loadSavedRoute($('preset').value);
   loadRoute(recordRoute($('preset').value),$('preset').value);
   tab('editor');
 };
@@ -126,8 +142,11 @@ function frame(now){
   previous=playing?now:null;requestAnimationFrame(frame);
 }
 const seconds=x=>Number.isFinite(x)?x.toFixed(2):'—';
+function trialPlan(seed){
+  return {...snapshot,target:clamp($('target').value),settings:{...snapshot.settings,seed}};
+}
 function replay(seed){
-  restore({...snapshot,target:clamp($('target').value),settings:{...snapshot.settings,seed}});
+  restore(trialPlan(seed));
   replayBest=Object.fromEntries(hostageIds.map(id=>{
     const k=label(id);
     return [k,stats(rows.map(r=>r[k+'Travel'])).min];
@@ -172,7 +191,10 @@ function report(){
     '<p>Successful trials only · seconds<br>Min '+seconds(min)+' · P10 '+seconds(p10)+
     '<br>Median '+seconds(median)+' · Mean '+seconds(mean)+'</p>'+
     (best?'<button id="fastest">▶ Replay fastest objective · Seed '+best.seed+'</button>':'');
-  if(best)$('fastest').onclick=()=>replay(best.seed);
+  if(best){
+    $('fastest').onclick=()=>replay(best.seed);
+    $('summary').append(replayShareButton(best.seed));
+  }
   $('chartAxis').replaceChildren();$('chart').replaceChildren();
   $('chart').style.height=n?'80px':'0';
   if(n){
@@ -196,7 +218,8 @@ function report(){
       const r=rows[count],button=document.createElement('button');button.className='trial';
       button.innerHTML='▶ Seed '+r.seed+'<span></span>'+(r.objective==null?'Incomplete':r.objective.toFixed(2)+'s');
       button.onclick=()=>replay(r.seed);
-      list.append(button);
+      const row=document.createElement('div');row.className='trialRow';
+      row.append(button,replayShareButton(r.seed));list.append(row);
     }
     if(count<rows.length){
       const b=document.createElement('button');b.textContent='More trials';b.onclick=()=>{b.remove();more();};list.append(b);
@@ -210,7 +233,7 @@ function finishBatch(note){
   worker?.terminate();worker=null;
   $('cancel').hidden=true;$('start').disabled=false;
   $('csv').disabled=$('pin').disabled=!rows.length;
-  const source=presets[snapshot.preset]?.name||'Custom';
+  const source=snapshot.name||presets[snapshot.preset]?.name||'Custom';
   $('batchState').textContent=note+' · '+source+' · '+rows.length+' trials · '+snapshot.settings.difficulty+
     ' · '+snapshot.route.length+' stops · seed '+snapshot.settings.seed;
   if(rows.length)report();
@@ -372,7 +395,7 @@ $('pin').onclick=()=>{
   const times={};
   for(const {value} of $('measure').options)times[value]=rows.map(r=>r[value]);
   comparisons.push({times,plan:{...snapshot,target},order:order.join(' → ')||'No takers',
-    name:presets[snapshot.preset]?.name||'Custom route',
+    name:snapshot.name||presets[snapshot.preset]?.name||'Custom route',
     byFinish:rows.filter(r=>r.hostageWait===0).length/rows.length,
     boat:rows.some(r=>r.boat!=null),
     skipped:rows.filter(r=>r.skipped>0).length/rows.length});

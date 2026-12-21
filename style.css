@@ -135,7 +135,31 @@ dialog{width:min(460px,94vw);padding:24px;background:var(--panel);color:var(--te
 dialog::backdrop{background:#020712ac}
 @media(max-width:1000px){main{grid-template-columns:minmax(0,1fr) 315px}.tag{font-size:0}.tag:after{content:"Guide ⓘ";font-size:12px}.bar{padding:5px;gap:4px;flex-wrap:wrap;height:auto}.group button{padding:6px}.strip{padding:8px;gap:2px}.strip div{padding:0}.strip span{font-size:10px}#coords{display:none}header{padding:10px;gap:6px}}
 #newRoute{font-weight:600}
-@media(min-width:801px) and (max-width:1080px){
+#shareDialog h2{margin:0}
+#shareDialog input[type=text],#filename{display:block;width:100%;margin-top:5px}
+#shareDialog button.primary,#saveDialog button.primary{background:var(--button);border-color:#36c79e;color:#082920}
+#saveDialog h2{margin-top:0}
+#saveDialog .row{justify-content:flex-end}
+#sharedRoute:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:10px 0}
+#saveError{color:var(--red)}
+#versionNotice{color:var(--amber);overflow-wrap:anywhere}
+@media(max-width:410px){
+  #saveDialog,#shareDialog{padding:16px}
+  #saveDialog .row button{flex:1}
+  #saveDialog #saveLocal{flex-basis:100%}
+}
+#shareOptions{border:0;padding:0;margin:16px 0 8px;display:grid;gap:8px}
+#shareOptions label{display:flex;align-items:center;gap:6px;font-size:13px}
+#shareLink{font-family:monospace}
+#shareStatus{flex:1;color:var(--sub);font-size:12px}
+#shareStatus.error{color:var(--red)}
+#shareDialog p:last-child{margin-bottom:0}
+#sharedName{overflow-wrap:anywhere;color:var(--mint);font-weight:700}
+#share{color:var(--mint);font-weight:600}
+.trialRow{display:flex;gap:5px;align-items:center}
+.trialRow .trial{flex:1;padding-inline:6px;gap:4px;font-size:12px}
+.shareReplay{font-size:12px;padding-inline:7px}
+@media(min-width:801px) and (max-width:1150px){
   header{height:106px;flex-wrap:wrap}
   header .presets{order:1;flex-basis:100%;max-width:none;padding:4px 8px}
   header .difficulty{margin-left:auto}
@@ -148,7 +172,7 @@ dialog::backdrop{background:#020712ac}
   .difficulty select{margin:0}
   header button{padding-inline:7px}
 }
-@media(min-width:1081px) and (max-width:1220px){.presets label{display:none}}
+@media(min-width:1151px) and (max-width:1320px){.presets label{display:none}}
 @media(max-width:800px){
   header{height:auto;display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:7px}
   header .brand{grid-column:1/3}
@@ -161,7 +185,9 @@ dialog::backdrop{background:#020712ac}
   .difficulty{grid-row:1;grid-column:4}
   #load{grid-row:3;grid-column:1}
   #save{grid-row:3;grid-column:2}
-  #batch{grid-row:3;grid-column:3/-1}
+  #share{grid-row:3;grid-column:3}
+  #batch{grid-row:3;grid-column:4}
+  #share span{display:none}
   main{display:flex;flex-direction:column;height:auto}
   .workspace{height:clamp(570px,calc(100svh - 230px),880px);flex:none}
   .bar,.transport,.legend{gap:6px;padding:7px 10px}
@@ -191,6 +217,8 @@ dialog::backdrop{background:#020712ac}
   #comparison{padding:10px}
 }
 @media(max-width:380px){
+  header{gap:4px;padding-inline:5px}
+  header button{font-size:12px}
   .bar,.transport,.legend{gap:4px;padding-inline:5px}
   .legend{font-size:10px}
   .bar label{font-size:11px;gap:2px}

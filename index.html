@@ -10,7 +10,7 @@
   <div class="presets"><label for="preset">Route preset</label><select id="preset"></select><button id="demo" title="Restore original stops and settings for this preset">Reload</button><button id="newRoute">Create Custom Route</button></div>
   <label class="difficulty">Difficulty <select id="difficulty"><option>00A</option><option>SA</option></select></label>
   <button id="load">Import</button><input type="file" id="file" accept=".json" hidden>
-  <button id="save">Save route</button><button id="batch" class="primary">▥ &nbsp; Run trials</button>
+  <button id="save">Save route</button><button id="share" aria-haspopup="dialog">Share<span> route</span></button><button id="batch" class="primary">▥ &nbsp; Run trials</button>
 </header>
 <main>
 <section class="workspace">
@@ -40,6 +40,9 @@
 <div class="tabs"><button id="routeTab" class="on">Route</button><button id="logTab">Event log</button><button id="statsTab">Results</button></div>
 <div class="scroll">
 <section id="editor">
+<div id="sharedRoute" hidden><strong id="sharedName"></strong>
+<button id="keepRoute">Save to editor</button></div>
+<p id="versionNotice" role="status" hidden></p>
 <div class="row"><strong id="count"></strong><span class="flex"></span><button id="example">All six</button><button id="clear">Clear</button></div>
 <label><input type="checkbox" id="intro"> T1 wounded in intro · pursues Bond</label>
 <p id="help">Click to add a stop. Drag to move it. Click a guard to target it. Shift-click under a marker.</p>
@@ -65,14 +68,31 @@
 </section>
 </div></aside>
 </main>
+<dialog id="shareDialog" aria-labelledby="shareTitle">
+<div class="row"><h2 id="shareTitle">Share route</h2><span class="flex"></span><form method="dialog"><button>Close</button></form></div>
+<p id="shareSummary"></p>
+<label>Route name<input id="shareName" type="text" maxlength="100" placeholder="Custom route"></label>
+<fieldset id="shareOptions">
+<label><input id="shareSettings" type="checkbox" checked> Include simulation settings</label>
+<label><input id="shareSeed" type="checkbox" checked> Include RNG seed</label>
+<label><input id="sharePlay" type="checkbox"> Start playback automatically</label>
+</fieldset>
+<p id="shareDetails"></p>
+<label>Shareable link<input id="shareLink" type="text" readonly spellcheck="false"></label>
+<div class="row"><button id="copyLink" class="primary" disabled>Copy link</button><span id="shareStatus" role="status"></span></div>
+<p>Anyone with the link can open a copy. Later edits stay separate.</p>
+</dialog>
 <dialog id="colours" aria-labelledby="colourTitle">
 <div class="row"><h2 id="colourTitle">Bond colour</h2><span class="flex"></span><form method="dialog"><button>Close</button></form></div>
 <div id="swatches"></div>
 <label class="custom">Custom colour… <input id="bondColor" type="color" value="#ffffff" aria-label="Custom Bond colour"></label>
 </dialog>
 <dialog id="saveDialog"><form id="saveForm"><h2>Save route</h2>
-<label>File name <input id="filename" required maxlength="120" value="frigate-route"></label> .json
-<div class="row"><button type="button" id="saveCancel">Cancel</button><button class="primary">Download</button></div>
+<label>Route name <input id="filename" required maxlength="100" value="frigate-route"></label>
+<p>Save to this browser’s route selector, or download a JSON file for another device.</p>
+<p id="saveError" role="alert" hidden></p>
+<div class="row"><button type="button" id="saveCancel">Cancel</button><button>Download JSON</button><button id="saveLocal" type="button" class="primary">Save to editor</button></div>
+<button id="deleteLocal" type="button" hidden>Remove from saved routes</button>
 </form></dialog>
 <dialog id="timingInfo" aria-labelledby="timingTitle"><h2 id="timingTitle">Hostage times</h2>
 <p><b>Min</b> is the earliest escape. <b>P10</b> is the cutoff for the fastest 10% of escapes. Click a highlighted time to replay it.</p>
@@ -80,6 +100,7 @@
 <p><b>Traffic</b> estimates time blocked, lost at occupied pads or spent detouring. Guards are part of that total. Only completed escapes count.</p>
 <form method="dialog"><button class="primary">Close</button></form></dialog>
 <dialog id="info"><h2>Route lab guide</h2>
+<p><b>Sharing</b> · Share route copies the current plan into a link. Share replay in Results includes that trial’s seed and settings. Open a link, edit the route and choose Save to editor to keep it in this browser.</p>
 <p><b>Goal</b> · Four escapes on SA, five on 00A. Bombs and the bug are tracked separately.</p>
 <p><b>Targets</b> · 63s checks escapes by 63.00. “With wait” estimates the time if Bond waited for the remaining hostages before returning.</p>
 <p><b>Sight</b> · Lines from the selected stop to guards Bond could shoot at their current positions.</p>
@@ -100,5 +121,5 @@
 <p>Edit a name to distinguish routes. Comparisons clear on reload.</p>
 </dialog>
 <script src="stage.js"></script><script src="world.js"></script><script src="simulation.js"></script><script src="app.js"></script>
-<script src="statistics.js"></script><script src="runner.js"></script>
+<script src="statistics.js"></script><script src="runner.js"></script><script src="share.js"></script>
 </body></html>
