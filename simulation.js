@@ -325,7 +325,7 @@ function legTiming(stop,depart,distance,autoSpeed){
   const speed=ticks>0?distance/ticks:autoSpeed;
   return {depart,distance,ticks,speed,late};
 }
-// NTSC upright forward + one fixed strafe. Use mean root motion in the
+// NTSC upright forward + strafe. Use mean root motion in the
 // sprint loop (frames 7.5..17), not a fitted pace or the debug fast-Bond code.
 // initBondDATAdefaults sums whole frames for the lateral coefficient.
 // For forward travel approximate the first half frame by linear interpolation.
@@ -333,22 +333,57 @@ const sprintSide=1790*.1/9.5*.5*.9;
 const sprintForward=(1790-157*.5)*.1/9.5*.5*.9*1.08;
 const yawRate=3.5*Math.PI/180;
 const angleDiff=a=>Math.atan2(Math.sin(a),Math.cos(a));
+const bearing=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
 class BondMotion {
   constructor(){
     this.forward=0;this.side=0;this.held=0;this.boost=1;
+    this.strafe=1;this.stick=0;this.switches=0;this.aimTicks=0;
     this.yaw=null;this.turnTicks=0;this.turnRadians=0;this.boostTicks=0;
     this.distance=0;this.travelTicks=0;this.movingTicks=0;
+  }
+  // Compare the two possible facing changes, using the sustained strafe
+  // angle for planning only. The actual sideways velocity takes time to reverse.
+  switchAt(bend){
+    const offset=Math.atan2(sprintSide*this.strafe,sprintForward*this.boost);
+    return Math.abs(bend)>Math.PI/2+1e-9&&
+      Math.abs(angleDiff(bend+2*offset))<Math.abs(bend);
+  }
+  segment(b){
+    const goal=b.path[0];
+    if(!goal||goal===this.goal)return;
+    const heading=bearing(b,goal);
+    if(this.goal&&this.switchAt(angleDiff(heading-this.heading))){
+      this.strafe*=-1;this.switches++;
+    }
+    this.goal=goal;this.heading=heading;
   }
   input(run){
     // bondview2.c applies the previous bonus before updating speedboost.
     // bheadUpdatePos smooths the two components in Bond's local frame.
     this.forward=.93*this.forward+.07*(run?sprintForward*this.boost:0);
-    this.side=.93*this.side+.07*(run?sprintSide:0);
+    // Digital strafe input changes by one per tick in bondview2.c.
+    this.stick+=Math.sign((run?this.strafe:0)-this.stick);
+    this.side=.93*this.side+.07*this.stick*sprintSide;
     this.held=run?this.held+1:0;
     if(run&&this.boost>=1.25)this.boostTicks++;
     this.boost=Math.max(1,Math.min(1.25,this.boost+(this.held>=180 ? .01 : -.01)));
+    this.turned=0;
   }
-  steer(b,next){
+  face(target,aim=false){
+    if(this.yaw===null)this.yaw=0;
+    const available=yawRate-this.turned;
+    const delta=angleDiff(target-this.yaw);
+    const turn=Math.max(-available,Math.min(available,delta));
+    if(Math.abs(turn)<1e-9)return;
+    this.yaw=angleDiff(this.yaw+turn);
+    this.turnRadians+=Math.abs(turn);
+    if(this.turned<=1e-6&&this.turned+Math.abs(turn)>1e-6){
+      this.turnTicks++;
+      if(aim)this.aimTicks++;
+    }
+    this.turned+=Math.abs(turn);
+  }
+  steer(b,next,aim,atStop){
     const goal=b.path[0],dx=goal.x-b.x,dz=goal.z-b.z;
     const len=Math.hypot(dx,dz),heading=Math.atan2(dx,dz);
     const offset=Math.atan2(this.side,this.forward);
@@ -357,16 +392,19 @@ class BondMotion {
     // Lead into bends. Aim for the bisector at the vertex, limiting the
     // advance to keep positive progress even on a complete reversal.
     let lead=0;
-    if(next&&World.dist(goal,next)>1e-6){
-      const bend=angleDiff(Math.atan2(next.x-goal.x,next.z-goal.z)-heading);
+    if(aim&&atStop){
+      // On the last straight aim ahead only as far as the projected travel
+      // during the turn permits. Finish the rest of the turn at the stop.
+      const delta=angleDiff(bearing(goal,aim)-heading+offset);
+      const arc=Math.min(Math.abs(delta),Math.PI/2);
+      lead=Math.sign(delta)*Math.max(0,Math.sin(arc)-len*yawRate/speed);
+    }else if(!aim&&next&&World.dist(goal,next)>1e-6){
+      let bend=angleDiff(bearing(goal,next)-heading);
+      if(this.switchAt(bend))bend=angleDiff(bend+2*offset);
       const half=Math.min(Math.abs(bend)/2,Math.PI/2-yawRate);
       lead=Math.sign(bend)*Math.max(0,half-len*yawRate/speed);
     }
-    const delta=angleDiff(heading+lead-offset-this.yaw);
-    const turn=Math.max(-yawRate,Math.min(yawRate,delta));
-    this.yaw=angleDiff(this.yaw+turn);
-    this.turnRadians+=Math.abs(turn);
-    if(Math.abs(turn)>1e-6)this.turnTicks++;
+    this.face(aim&&!atStop?bearing(b,aim):heading+lead-offset,aim&&(!atStop||lead!==0));
     this.dx=Math.sin(this.yaw+offset);this.dz=Math.cos(this.yaw+offset);
     return speed;
   }
@@ -569,7 +607,8 @@ class Simulation {
       this.missed++;return false;
     }
     const down=!kill&&(action.mode==='approach'||action.mode==='floor');
-    const angle=kill||down?0:this.execution.next()/4294967296*Math.PI*2;
+    // An untargeted horizontal shot follows the current facing in physics mode.
+    const angle=kill||down?0:this.motion?Math.PI/2-(this.motion.yaw??0):this.execution.next()/4294967296*Math.PI*2;
     const end=kill?target:down?b:{x:b.x+800*Math.cos(angle),z:b.z+800*Math.sin(angle)};
     // Keep the colour cycle continuous across overlapping muzzle flashes.
     if(!(this.firingUntil>this.tick))this.firingStart=this.tick;
@@ -893,19 +932,36 @@ class Simulation {
     this.log(name+' marked');
     if(this.record)this.lines.push({a:{...b},b:goal,kind:'gadget',until:this.tick+45});
   }
+  shotTarget(act){
+    if(act?.type!=='kill'||this.round&&this.burstWide)return;
+    const target=this.actor[act.id];
+    if(target&&!target.dead&&(act.ignoreSight||this.visible(this.bond,target)))return target;
+  }
   advanceMotion(){
     const b=this.bond,m=this.motion;
+    const actions=this.route[this.index].actions,cycle=actions[this.action]?.type==='switch';
+    const act=actions[this.action+(cycle?1:0)];
+    const canAim=this.tick>this.watchEnd&&sound[cycle?actions[this.action].item:this.item];
     for(let i=0;i<dt;i++){
       while(b.path.length&&World.dist(b,b.path[0])<1e-6)b.t=b.path.shift().t;
+      m.segment(b);
+      const atStop=b.path.length>0&&!approachKill(act);
+      const aim=canAim&&(!atStop||b.path.length===1)&&this.shotTarget(act);
       // The action scheduler advances every two ticks. A vertex reached on
       // the first tick must not release the stick for the unused half-update.
       m.input(b.path.length>0||i===1&&m.held>0);
-      if(!b.path.length)continue;
+      if(!b.path.length){
+        if(aim)m.face(bearing(b,aim),true);
+        continue;
+      }
       const next=b.path[1]??this.route[this.index+1]?.points[0];
       const x=b.x,z=b.z;
-      this.speed=m.steer(b,next);
+      this.speed=m.steer(b,next,aim,atStop);
       m.travelTicks++;
       this.move(b,this.speed,m);
+      // Track the bearing from the actual firing position. Both corrections
+      // share the same tick's yaw budget, including on a moving burst.
+      if(aim&&(!atStop||!b.path.length))m.face(bearing(b,aim),true);
       const d=Math.hypot(b.x-x,b.z-z);
       if(d>1e-7){m.distance+=d;m.movingTicks++;}
       if(this.leftBoat&&World.tiles[b.t].room===boatRoom)break;
@@ -948,8 +1004,13 @@ class Simulation {
     }else if(b.state==='moving'){
       this.log('Waypoint '+(this.index+1));b.state='acting';
     }
-    const act=stop.actions[this.action++];
+    const act=stop.actions[this.action];
     if(!act){this.index++;this.begin();return;}
+    if(this.motion&&sound[this.item]){
+      const target=this.shotTarget(act);
+      if(target&&Math.abs(angleDiff(bearing(b,target)-this.motion.yaw))>1e-7)return;
+    }
+    this.action++;
     if(act.type==='wait'){this.ready=this.tick+Math.round(act.seconds*60);this.log('Wait '+act.seconds+' s');}
     else if(act.type==='equip'||act.type==='quick')this.watchAction(act);
     else if(act.type==='bug'||act.type==='defuse')this.gadget(act);
@@ -1175,16 +1236,8 @@ class Simulation {
     // AI_Return is not an AI_Yield. Recheck sight and hearing on this update.
     const stopped=g.state==='chasing';
     if(stopped)this.standDown(g);
-    const betweenChecks=!stopped&&time<g.next;
-    if(betweenChecks){
-      // Lab approximation for glancing contact. Bond can cross both collision
-      // circles between standing checks. Give a former pursuer a sight check
-      // during overlap without advancing its idle script or waking neighbours.
-      if(g.state!=='idle'||g.alertTick==null||World.dist(g,b)>=g.radius+b.radius||
-         Math.abs(floorY(g)-floorY(b))>=75||!this.visible(g,b))return;
-    }
-    const seen=this.sees(g,betweenChecks?true:undefined);
-    if(betweenChecks&&!seen)return;
+    else if(time<g.next)return;
+    const seen=this.sees(g);
     if(g.state==='idle'){
       // m_StandardGuard checks IFISeeBond before IFIHeardBondRecently.
       const sound=g.ai===2&&recentTarget(time,g.lastHeard)&&g.lastSound;
@@ -1307,6 +1360,7 @@ class Simulation {
     if(this.motion){
       const m=this.motion;
       Object.assign(row,{physics:true,speed:null,jitter:null,turnTicks:m.turnTicks,
+        aimTicks:m.aimTicks,strafeChanges:m.switches,
         turnDegrees:m.turnRadians*180/Math.PI,boostTicks:m.boostTicks,
         movingSpeed:m.distance/scale/(m.movingTicks||1),travelSpeed:m.distance/scale/(m.travelTicks||1),
         overallSpeed:m.distance/scale/((this.boat??this.finish??this.tick)||1)});

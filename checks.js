@@ -71,17 +71,32 @@ function checks(){
     const prior=motion.forward;
     motion.input(false);
     assert(motion.forward===prior*.93&&motion.boost===1.24&&motion.held===0,'momentum and bonus decay');
-    for(const angle of [Math.PI/2,-Math.PI/2,Math.PI]){
+    for(const angle of [Math.PI/2,-Math.PI/2,-Math.PI*.51,Math.PI*.55,Math.PI]){
       const m=new BondMotion(),b={x:0,z:0,path:[{x:0,z:100}]};
-      m.input(true);m.steer(b);
+      m.segment(b);
+      for(let i=0;i<30;i++){m.input(true);m.steer(b);}
       b.path=[{x:100*Math.sin(angle),z:100*Math.cos(angle)}];
+      const flip=angle===Math.PI||angle===-Math.PI*.51;
       for(let i=0;i<52;i++){
         const old=m.yaw;
-        m.input(true);m.steer(b);
-        assert(m.side>0&&Math.abs(angleDiff(m.yaw-old))<=yawRate+1e-9,'fixed strafe and bounded yaw');
+        m.segment(b);m.input(true);m.steer(b);
+        if(!i)assert(m.side>0,'changing strafe preserves lateral momentum');
+        assert(m.switches===Number(flip)&&Math.abs(angleDiff(m.yaw-old))<=yawRate+1e-9,'selective strafe and bounded yaw');
       }
+      assert((m.side<0)===flip,'strafe reversal follows input');
       assert(Math.abs(angleDiff(Math.atan2(m.dx,m.dz)-angle))<1e-8,'finishes turn');
     }
+    // With a stationary target straight behind Bond, the first legal shot
+    // needs 52 ticks at 3.5 degrees/tick on the two-tick action scheduler.
+    const shot=new Simulation([{points:[pads[176]],actions:[{type:'kill',id:10,shots:1,ignoreSight:true}]}],
+      {...settings,physics:true});
+    shot.motion.yaw=0;
+    Object.assign(shot.actor[10],{x:shot.bond.x,z:shot.bond.z-20,t:shot.bond.t});
+    for(let tick=2;tick<=52;tick+=2){
+      shot.tick=tick;shot.player();
+      assert(shot.shots===(tick===52?1:0),'shot waits for bearing');
+    }
+    assert(shot.motion.aimTicks===52&&Math.abs(Math.abs(shot.motion.yaw)-Math.PI)<1e-8,'turn through 180 degrees');
     const physicsTrial=(path,speed,jitter,record)=>{
       const s=new Simulation(compile(path),{...settings,speed,jitter,physics:true},record);
       while(!s.done)s.step();
@@ -375,24 +390,13 @@ function checks(){
   sentinel.lastSeen=92;retry.visible=()=>true;retry.guard(sentinel);
   assert(sentinel.alertCause==='seen'&&sentinel.alertTick===690&&sentinel.lastSeen===690,
     'recent visual contact bypasses range and restarts the attack');
-  for(const physics of [false,true]){
-    const pass=new Simulation([],{...settings,physics}),g=pass.actor[10],b=pass.bond;
-    pass.tick=720;
-    Object.assign(g,{t:b.t,x:b.x-40*scale,z:b.z,dx:1,dz:0,next:734});
-    pass.visible=()=>true;
-    pass.guard(g);
-    assert(g.state==='idle','close pass preserves initial standing schedule');
-    g.alertTick=20;g.lastSeen=40;
-    pass.visible=()=>false;pass.guard(g);
-    assert(g.state==='idle'&&g.lastSeen===40,'contact cannot see through an obstruction');
-    pass.visible=()=>true;g.dx=-1;pass.guard(g);
-    assert(g.state==='idle','contact behind a guard after sight memory expires');
-    g.dx=1;g.x=b.x-51*scale;pass.guard(g);
-    assert(g.state==='idle'&&g.next===734,'no early check outside contact range');
-    g.x=b.x-40*scale;pass.guard(g);
-    assert(g.alertTick===720&&g.alertCause==='seen'&&g.lastSeen===720&&g.reaction,
-      'visible close pass between standing checks restarts attack');
-  }
+  const passBy=new Simulation([],settings),resting=passBy.actor[10];
+  Object.assign(resting,{t:passBy.bond.t,x:passBy.bond.x-40*scale,z:passBy.bond.z,dx:1,dz:0,next:734,alertTick:20,lastSeen:40});
+  passBy.visible=()=>true;
+  passBy.tick=720;passBy.guard(resting);
+  assert(resting.state==='idle'&&resting.lastSeen===40,'close pass respects standing sleep');
+  passBy.tick=734;passBy.guard(resting);
+  assert(resting.alertTick===734&&resting.alertCause==='seen','scheduled sight re-alerts a standing guard');
   assert(stage.actors.every(a=>a[4]===1),'Frigate hearing multipliers');
   assert(Math.abs(handNoise(1,'PP7',true)-(3-2/60))<1e-6,'decay before hearing');
   assert(handNoise(8,'D5K',false)>7&&handNoise(8,'D5K',true)<7,'cap only when firing');

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Frigate · Route lab</title><link rel="stylesheet" href="style.css?v=5">
+<title>Frigate · Route lab</title><link rel="stylesheet" href="style.css?v=6">
 </head><body>
 <header>
   <div class="brand">
@@ -16,7 +16,6 @@
 <section class="workspace">
 <div class="bar">
 <div id="decks" class="group"></div><span class="flex"></span>
-<label class="physicsToggle" title="Use fixed strafe, momentum and limited turning. Changing modes restarts replay."><input id="physics" type="checkbox" autocomplete="off"> Realistic physics</label>
 <label title="Centre on Bond at a steady zoom across decks"><input id="follow" type="checkbox"> Follow Bond</label>
 <label title="Use a dark map and controls"><input id="dark" type="checkbox"> Dark mode</label>
 <label><input id="tiles" type="checkbox"> Tiles</label>
@@ -45,8 +44,8 @@
 <button id="keepRoute">Save to editor</button></div>
 <p id="versionNotice" role="status" hidden></p>
 <div class="row"><strong id="count"></strong><span class="flex"></span><button id="example">All six</button><button id="clear">Clear</button></div>
-<div class="row"><label>Movement <select id="movement"><option value="timed">Route timing</option><option value="physics">Physics · fixed strafe</option></select></label></div>
-<p id="physicsNote" hidden>Experimental · Bond holds one strafe. The pointer shows his facing direction. Travel times and arrival targets are ignored. Actions and explicit waits still apply.</p>
+<div class="row"><label>Movement <select id="movement"><option value="timed">Route timing</option><option value="physics">Realistic physics</option></select></label></div>
+<p id="physicsNote" hidden>Experimental · The pointer shows where Bond faces. He turns to shoot and can switch strafe on bends over 90°. Travel times and arrival targets are ignored. Actions and explicit waits still apply.</p>
 <label><input type="checkbox" id="intro"> T1 wounded in intro · pursues Bond</label>
 <p id="help">Click to add a stop. Drag to move it. Click a guard to target it. Shift-click under a marker.</p>
 <div id="stops"></div>
@@ -120,8 +119,8 @@
 <p><b>Finish</b> · The boat timestamp freezes on return. Hostage playback continues.</p>
 <p><b>Search strategies</b> · Selecting or reloading one restores its example seed, 12.29 units/tick, ±10% pace and a 180 s limit. Your movement selection stays active.</p>
 <p><b>Route timing</b> uses arrival targets, leg durations or automatic speed. Perfect Ace (auto) uses automatic travel for the 1:03 route. Try 10.28 units/tick to compare with the video.</p>
-<p>Tick <b>Realistic physics</b> above the map to use <b>Physics · fixed strafe</b>. Bond holds forward and one strafe while travelling. It uses momentum, a sustained forward bonus and up to 3.5° of yaw per tick. Only motion along the route advances Bond. Actions hold him at the stop while momentum decays. The lab approximates aiming, guard contact and cornering. The Event log shows turn and full-boost ticks.</p>
-<p><b>Guard memory</b> · When a pursuit stops, a guard can react immediately to sight or a sound heard within the last ten seconds. Recent sight still requires line of sight. The lab approximates close passes by giving a previously alerted guard an extra sight check when Bond brushes past.</p>
+<p>Choose <b>Route → Movement → Realistic physics</b> to use momentum, the sustained forward bonus and up to 3.5° of yaw per tick. Bond can reverse strafe on bends over 90° when that reduces turning. He can turn while moving and must face each target to shoot. Doors and gadgets keep their usual timing. The Event log shows yaw, aiming ticks, strafe changes and full boost. Aiming and cornering are estimates.</p>
+<p><b>Guard memory</b> · When a pursuit stops, a guard can react immediately to sight or a sound heard within the last ten seconds. Recent sight still requires line of sight. Standing guards can miss a brief pass between scheduled checks.</p>
 <p><b>Accuracy</b> · The original presets estimate the videos. Guard movement, animation timing and RNG call order can differ from the game. Results are unverified against emulator traces.</p>
 <form method="dialog"><button class="primary">Close</button></form></dialog>
 <dialog id="comparison" aria-labelledby="compareTitle">
@@ -136,6 +135,6 @@
 <p id="compareNote"></p><div id="pinned"></div>
 <p>Edit a name to distinguish routes. Comparisons clear on reload.</p>
 </dialog>
-<script src="stage.js"></script><script src="world.js"></script><script src="simulation.js?v=5"></script><script src="app.js?v=5"></script>
-<script src="statistics.js"></script><script src="strategies.js"></script><script src="runner.js?v=5"></script><script src="share.js?v=5"></script>
+<script src="stage.js"></script><script src="world.js"></script><script src="simulation.js?v=6"></script><script src="app.js?v=6"></script>
+<script src="statistics.js"></script><script src="strategies.js"></script><script src="runner.js?v=6"></script><script src="share.js?v=6"></script>
 </body></html>

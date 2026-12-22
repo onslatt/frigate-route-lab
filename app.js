@@ -95,7 +95,6 @@ const speedText=v=>(v/scale).toFixed(2)+' units/tick';
 function showSpeedUnits(){
   const v=+$('speed').value,j=+$('jitter').value/100;
   const physics=$('movement').value==='physics';
-  $('physics').checked=physics;
   $('speed').disabled=$('jitter').disabled=$('timingNote').hidden=physics;
   $('physicsNote').hidden=!physics;
   $('speedUnits').textContent=physics?'Physics determines travel speed. The bonus builds after 3 seconds of sustained forward input.':
@@ -121,6 +120,7 @@ function showReplayPace(){
     (t?speedText(distance/t):'—')+'</span></div>').join('')+
     '<div><b>Distance</b><span>'+Math.round(distance/scale)+' units</span></div>'+
     (m?'<div><b>Yaw</b><span>'+Math.round(m.turnRadians*180/Math.PI)+'° · '+m.turnTicks+' ticks</span></div>'+
+      '<div title="Aiming ticks are part of total yaw and can overlap movement."><b>Shot aim</b><span>'+m.aimTicks+' ticks · '+m.switches+' strafe changes</span></div>'+
       '<div><b>Forward bonus</b><span>×'+m.boost.toFixed(2)+' · '+m.boostTicks+' ticks at max</span></div>':'');
 }
 function run(on){

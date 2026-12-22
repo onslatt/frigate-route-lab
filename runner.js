@@ -148,10 +148,6 @@ $('newRoute').onclick=()=>{
 $('fit').onclick=()=>fit();
 $('tiles').onchange=$('vision').onchange=$('traffic').onchange=draw;
 for(const key of ['movement','speed','jitter','seed','limit','difficulty','previous','intro'])$(key).onchange=update;
-$('physics').onchange=()=>{
-  $('movement').value=$('physics').checked?'physics':'timed';
-  update();
-};
 $('speed').oninput=()=>{savedPace=null;showSpeedUnits();};
 $('jitter').oninput=showSpeedUnits;
 $('roll').onclick=()=>{$('seed').value=(config().seed+1)%4294967295;replayBest=null;reset();edit();};
@@ -290,7 +286,7 @@ $('start').onclick=async()=>{
   };
   $('batchState').textContent='Simulating 0 / '+n;
   if(location.protocol!=='file:'&&window.Worker){
-    worker=new Worker('worker.js?v=5');
+    worker=new Worker('worker.js?v=6');
     worker.onmessage=e=>receive(e.data);
     worker.onerror=()=>finishBatch('Worker failed');
     worker.postMessage({n,snapshot});return;
