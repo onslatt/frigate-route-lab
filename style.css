@@ -7,7 +7,6 @@
 [data-theme=light] #batch,[data-theme=light] .primary,[data-theme=light] .stop.on b{background:var(--button);color:#082920;border-color:#36c79e}
 [data-theme=light] .presets{background:#def4ed;border-color:#9acdbd}
 [data-theme=light] .presets label{color:#155947}
-[data-theme=light] .tag{color:#805413}
 
 [data-theme=light] :is(#live,#notice,#tooltip){background:#ffffffed;box-shadow:0 1px 6px #22384720}
 [data-theme=light] #live{color:var(--sub)}
@@ -31,7 +30,6 @@ header{height:70px;border-bottom:1px solid var(--edge);padding:0 23px;background
 .brand{font-weight:800;letter-spacing:2.5px;font-size:19px;line-height:1.2;margin-right:10px}
 .player,.on{color:var(--mint)}
 small{display:block;color:var(--sub);font-size:10px;letter-spacing:2px;font-weight:600}
-.tag{font-size:12px;border:1px solid #564831;color:var(--amber);background:#2a251f;padding:5px 9px}
 .flex{flex:1}label{font-size:12px;color:#b3c5d3}header select{margin-left:6px}
 main{display:grid;grid-template-columns:minmax(0,1fr) 354px;height:calc(100dvh - 70px);min-height:640px}
 .workspace,aside{display:flex;min-width:0;flex-direction:column;overflow:hidden}
@@ -136,7 +134,7 @@ table{width:100%;font-size:12px;text-align:right;margin:8px 0}td,th{padding:4px}
 .bar label{white-space:nowrap}
 dialog{width:min(460px,94vw);padding:24px;background:var(--panel);color:var(--text);border:1px solid #435564;border-radius:12px}
 dialog::backdrop{background:#020712ac}
-@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr) 315px}.tag{font-size:0}.tag:after{content:"Guide ⓘ";font-size:12px}.bar{padding:5px;gap:4px;flex-wrap:wrap;height:auto}.group button{padding:6px}.strip{padding:8px;gap:2px}.strip div{padding:0}.strip span{font-size:10px}#coords{display:none}header{padding:10px;gap:6px}}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr) 315px}.bar{padding:5px;gap:4px;flex-wrap:wrap;height:auto}.group button{padding:6px}.strip{padding:8px;gap:2px}.strip div{padding:0}.strip span{font-size:10px}#coords{display:none}header{padding:10px;gap:6px}}
 #newRoute{font-weight:600}
 #shareDialog h2{margin:0}
 #shareDialog input[type=text],#filename{display:block;width:100%;margin-top:5px}

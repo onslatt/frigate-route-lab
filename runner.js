@@ -95,7 +95,6 @@ $('batch').onclick=()=>{
   tab('results');
   if(matchMedia('(max-width:800px)').matches)document.querySelector('aside').scrollIntoView();
 };
-$('about').onclick=()=>$('info').showModal();
 for(const [key,preset] of Object.entries(presets))$('preset').add(new Option(preset.name,key));
 const searchGroup=document.createElement('optgroup');
 searchGroup.label='Search strategies · auto pace';
@@ -286,7 +285,7 @@ $('start').onclick=async()=>{
   };
   $('batchState').textContent='Simulating 0 / '+n;
   if(location.protocol!=='file:'&&window.Worker){
-    worker=new Worker('worker.js?v=6');
+    worker=new Worker('worker.js?v=7');
     worker.onmessage=e=>receive(e.data);
     worker.onerror=()=>finishBatch('Worker failed');
     worker.postMessage({n,snapshot});return;

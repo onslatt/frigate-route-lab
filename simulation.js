@@ -357,12 +357,14 @@ class BondMotion {
     }
     this.goal=goal;this.heading=heading;
   }
-  input(run){
+  input(run,forwardOnly=false){
     // bondview2.c applies the previous bonus before updating speedboost.
     // bheadUpdatePos smooths the two components in Bond's local frame.
     this.forward=.93*this.forward+.07*(run?sprintForward*this.boost:0);
     // Digital strafe input changes by one per tick in bondview2.c.
-    this.stick+=Math.sign((run?this.strafe:0)-this.stick);
+    // Release strafe while tracking a visible guard on approach. The
+    // previous lateral velocity still decays through the usual filter.
+    this.stick+=Math.sign((run&&!forwardOnly?this.strafe:0)-this.stick);
     this.side=.93*this.side+.07*this.stick*sprintSide;
     this.held=run?this.held+1:0;
     if(run&&this.boost>=1.25)this.boostTicks++;
@@ -383,7 +385,7 @@ class BondMotion {
     }
     this.turned+=Math.abs(turn);
   }
-  steer(b,next,aim,atStop){
+  steer(b,next,aim){
     const goal=b.path[0],dx=goal.x-b.x,dz=goal.z-b.z;
     const len=Math.hypot(dx,dz),heading=Math.atan2(dx,dz);
     const offset=Math.atan2(this.side,this.forward);
@@ -392,19 +394,13 @@ class BondMotion {
     // Lead into bends. Aim for the bisector at the vertex, limiting the
     // advance to keep positive progress even on a complete reversal.
     let lead=0;
-    if(aim&&atStop){
-      // On the last straight aim ahead only as far as the projected travel
-      // during the turn permits. Finish the rest of the turn at the stop.
-      const delta=angleDiff(bearing(goal,aim)-heading+offset);
-      const arc=Math.min(Math.abs(delta),Math.PI/2);
-      lead=Math.sign(delta)*Math.max(0,Math.sin(arc)-len*yawRate/speed);
-    }else if(!aim&&next&&World.dist(goal,next)>1e-6){
+    if(!aim&&next&&World.dist(goal,next)>1e-6){
       let bend=angleDiff(bearing(goal,next)-heading);
       if(this.switchAt(bend))bend=angleDiff(bend+2*offset);
       const half=Math.min(Math.abs(bend)/2,Math.PI/2-yawRate);
       lead=Math.sign(bend)*Math.max(0,half-len*yawRate/speed);
     }
-    this.face(aim&&!atStop?bearing(b,aim):heading+lead-offset,aim&&(!atStop||lead!==0));
+    this.face(aim?bearing(b,aim):heading+lead-offset,!!aim);
     this.dx=Math.sin(this.yaw+offset);this.dz=Math.cos(this.yaw+offset);
     return speed;
   }
@@ -914,6 +910,11 @@ class Simulation {
     this.watchPhase='Watch out';
     this.watchExit=null;
   }
+  canThrow(){
+    const b=this.bond;
+    // The video throw arcs over the superstructure from the outside landing.
+    return World.trace(b,gadgets.heli)||([44,46].includes(World.tiles[b.t].room)&&b.z < -1621);
+  }
   gadget(act){
     const bug=act.type==='bug',b=this.bond;
     const key=bug?'heli':act.target,goal=gadgets[key],item=bug?'Tracker':'Defuser';
@@ -923,11 +924,9 @@ class Simulation {
     if(this.item!==item)reason='equip '+item;
     else if(this.gadgets[key]!=null)reason='already marked';
     else if(!bug&&(range>=200*scale||Math.abs(propY(b)-goal.padY)>=200*scale))reason='out of reach';
-    else if(bug&&!World.trace(b,goal)&&!([44,46].includes(World.tiles[b.t].room)&&b.z < -1621))
-      reason='throw from outside';
+    else if(bug&&!this.canThrow())reason='throw from outside';
     else if(!bug&&(!World.trace(b,goal)||this.doors.some(d=>d.blocks(b,goal))))reason='obstructed';
     if(reason){this.log(name+' skipped · '+reason);return;}
-    // The video throw arcs over the superstructure from the outside landing.
     this.gadgets[key]=this.tick;
     this.log(name+' marked');
     if(this.record)this.lines.push({a:{...b},b:goal,kind:'gadget',until:this.tick+45});
@@ -937,31 +936,35 @@ class Simulation {
     const target=this.actor[act.id];
     if(target&&!target.dead&&(act.ignoreSight||this.visible(this.bond,target)))return target;
   }
+  aimTarget(act,item){
+    if(this.bond.path.length&&!approachKill(act))return;
+    if(act?.type==='bug'&&item==='Tracker'&&this.gadgets.heli==null&&this.canThrow())return gadgets.heli;
+    if(sound[item])return this.shotTarget(act);
+  }
   advanceMotion(){
     const b=this.bond,m=this.motion;
     const actions=this.route[this.index].actions,cycle=actions[this.action]?.type==='switch';
     const act=actions[this.action+(cycle?1:0)];
-    const canAim=this.tick>this.watchEnd&&sound[cycle?actions[this.action].item:this.item];
+    const item=cycle?actions[this.action].item:this.item;
     for(let i=0;i<dt;i++){
       while(b.path.length&&World.dist(b,b.path[0])<1e-6)b.t=b.path.shift().t;
       m.segment(b);
-      const atStop=b.path.length>0&&!approachKill(act);
-      const aim=canAim&&(!atStop||b.path.length===1)&&this.shotTarget(act);
+      const aim=this.tick>this.watchEnd&&this.aimTarget(act,item);
       // The action scheduler advances every two ticks. A vertex reached on
       // the first tick must not release the stick for the unused half-update.
-      m.input(b.path.length>0||i===1&&m.held>0);
+      m.input(b.path.length>0||i===1&&m.held>0,!!aim);
       if(!b.path.length){
         if(aim)m.face(bearing(b,aim),true);
         continue;
       }
       const next=b.path[1]??this.route[this.index+1]?.points[0];
       const x=b.x,z=b.z;
-      this.speed=m.steer(b,next,aim,atStop);
+      this.speed=m.steer(b,next,aim);
       m.travelTicks++;
       this.move(b,this.speed,m);
       // Track the bearing from the actual firing position. Both corrections
       // share the same tick's yaw budget, including on a moving burst.
-      if(aim&&(!atStop||!b.path.length))m.face(bearing(b,aim),true);
+      if(aim)m.face(bearing(b,aim),true);
       const d=Math.hypot(b.x-x,b.z-z);
       if(d>1e-7){m.distance+=d;m.movingTicks++;}
       if(this.leftBoat&&World.tiles[b.t].room===boatRoom)break;
@@ -1006,8 +1009,8 @@ class Simulation {
     }
     const act=stop.actions[this.action];
     if(!act){this.index++;this.begin();return;}
-    if(this.motion&&sound[this.item]){
-      const target=this.shotTarget(act);
+    if(this.motion){
+      const target=this.aimTarget(act,this.item);
       if(target&&Math.abs(angleDiff(bearing(b,target)-this.motion.yaw))>1e-7)return;
     }
     this.action++;

@@ -97,6 +97,34 @@ function checks(){
       assert(shot.shots===(tick===52?1:0),'shot waits for bearing');
     }
     assert(shot.motion.aimTicks===52&&Math.abs(Math.abs(shot.motion.yaw)-Math.PI)<1e-8,'turn through 180 degrees');
+    // Run the same straight with and without approach fire. The guard
+    // becomes visible four ticks in, before the first corner.
+    const corner=compile([{...pads[143],seconds:0,actions:[]}])[0].points[0];
+    for(const onSight of [false,true]){
+      const s=new Simulation([{points:[corner],actions:[{type:'kill',id:10,shots:2,onSight}]}],
+        {...settings,physics:true});
+      const b=s.bond,m=s.motion,g=s.actor[10];
+      Object.assign(g,{x:corner.x+15,z:corner.z+95,t:corner.t});
+      s.visible=()=>s.tick>4;
+      for(let tick=2;tick<=100&&s.shots<2;tick+=2){
+        const shots=s.shots,runTicks=m.held;
+        s.tick=tick;s.player();
+        if(tick<=4||!onSight&&b.path.length)assert(!s.shots&&!m.aimTicks,'no early aim');
+        if(onSight&&tick>4&&b.path.length)assert(!m.stick&&m.held>runTicks,'run forward while tracking');
+        if(s.shots>shots)assert(!!b.path.length===onSight&&Math.abs(angleDiff(m.yaw-bearing(b,g)))<1e-7,
+          'moving and stationary rounds use the current bearing');
+      }
+      assert(s.shots===2&&m.aimTicks>0,'complete aligned burst');
+    }
+    const tracker=new Simulation([{points:[pads[176]],actions:[{type:'bug'}]}],{...settings,physics:true});
+    Object.assign(tracker.bond,pads[157]);tracker.bond.path=[];tracker.item='Tracker';
+    const heading=bearing(tracker.bond,gadgets.heli);
+    tracker.motion.yaw=heading-Math.PI/2;
+    for(let tick=2;tick<=26;tick+=2){
+      tracker.tick=tick;tracker.player();
+      assert(tracker.gadgets.heli===(tick===26?26:undefined),'bug throw waits for helicopter bearing');
+    }
+    assert(Math.abs(angleDiff(tracker.motion.yaw-heading))<1e-7,'bug throw points at helicopter');
     const physicsTrial=(path,speed,jitter,record)=>{
       const s=new Simulation(compile(path),{...settings,speed,jitter,physics:true},record);
       while(!s.done)s.step();

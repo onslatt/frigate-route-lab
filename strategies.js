@@ -1,6 +1,6 @@
 'use strict';
 // Local search finalists. Keep separate from the immutable video templates in share.js.
-// All legs use automatic speed. The two waits at pad 152 on Intro long are intentional.
+// All legs use automatic speed. Go straight to the boat after the last objective.
 const searchStrategies=(()=>{
   const stop=(point,...actions)=>{
     const {x,z,t}=typeof point==='number'?World.pads[point]:point;
@@ -29,17 +29,16 @@ const searchStrategies=(()=>{
     return [
       stop(83,kill(1,n)),tracker(),stop(67,gun(),kill(15,n)),stop(69,kill(9,n)),
       ...(clear?[stop(88,kill(31,1,true,'head')),stop(100,kill(19))]:[]),
-      stop(103,kill(20,n)),...bombs(),stop(152,wait(clear?2:5)),stop(176)
+      stop(103,kill(20,n)),...bombs(),stop(176)
     ];
   }
-  function intro(long){
+  function intro(){
     return [
       stop(143),stop(131),stop(62,kill(8)),tracker(gun()),
       stop({x:-248,z:-1577,t:World.pads[66].t},kill(2,2,false),kill(0,2,false),kill(1,2,false)),
       stop(67,kill(15)),stop(69,kill(9)),stop(73),stop(88,kill(31)),stop(100,kill(19)),
       stop(103,kill(20)),stop(119,kill(22)),stop(117,equip('Defuser')),stop(114),
-      engine(),stop(120),pipe(),stop(89),stop(73),stop(140),stop(82),bridge(),stop(135),
-      ...(long?[stop(152,wait(2)),stop(152,wait(6))]:[stop(152,wait(4))]),stop(176)
+      engine(),stop(120),pipe(),stop(89),stop(73),stop(140),stop(82),bridge(),stop(135),stop(176)
     ];
   }
   function strategy(id,target,seed,route){
@@ -52,8 +51,8 @@ const searchStrategies=(()=>{
     strategy('00-Upper-detour',63,7020702,upper(true)),
     strategy('SA-Clear',54,7020448,earlyBug(true)),
     strategy('SA-Bug-wait',57,7020707,earlyBug(false)),
-    strategy('SA-Intro-short',54,7020885,intro(false)),
-    strategy('SA-Intro-long',57,7021692,intro(true))
+    strategy('SA-Intro-short',54,7020885,intro()),
+    strategy('SA-Intro-long',57,7021692,intro())
   ]);
 })();
 

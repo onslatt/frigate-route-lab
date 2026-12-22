@@ -87,7 +87,7 @@ function tab(id){
     $(['routeTab','logTab','statsTab'][i]).classList.toggle('on',id===k);
   }
   document.querySelector('.scroll').scrollTop=0;
-  status();
+  draw();status();
 }
 let previous=null,carry=0;
 // STAN coordinates are game coordinates multiplied by Frigate's level scale.
@@ -120,7 +120,7 @@ function showReplayPace(){
     (t?speedText(distance/t):'—')+'</span></div>').join('')+
     '<div><b>Distance</b><span>'+Math.round(distance/scale)+' units</span></div>'+
     (m?'<div><b>Yaw</b><span>'+Math.round(m.turnRadians*180/Math.PI)+'° · '+m.turnTicks+' ticks</span></div>'+
-      '<div title="Aiming ticks are part of total yaw and can overlap movement."><b>Shot aim</b><span>'+m.aimTicks+' ticks · '+m.switches+' strafe changes</span></div>'+
+      '<div title="Turns for shots and the bug are included in yaw and can overlap movement."><b>Aim</b><span>'+m.aimTicks+' ticks · '+m.switches+' strafe changes</span></div>'+
       '<div><b>Forward bonus</b><span>×'+m.boost.toFixed(2)+' · '+m.boostTicks+' ticks at max</span></div>':'');
 }
 function run(on){
@@ -247,8 +247,7 @@ function edit(){
     '<label>Travel · s <input id="duration" min="0" max="600" step=".01" type="number" value="'+s.seconds+'"></label></div>'+
     '<div id="legInfo"></div><div id="legWarning" role="status"></div>'+
     (sim.motion?'':'<em>Clear arrival to edit travel. Zero travel uses auto speed.</em>')+
-    '<h3>Waypoint actions</h3><div id="actions"></div><div class="row"><button id="kill">+ Kill</button><button id="miss">+ Miss</button><button id="cycle">+ Cycle gun</button><button id="wait">+ Wait</button><button id="equip">+ Watch</button><button id="quick">+ Quick pause</button><button id="bug">+ Bug throw</button><button id="defuse">+ Defuse</button></div>'+
-    '<p>Cycle guns directly. Use Watch for the Tracker or Defuser. Each shot makes noise. The last shot of a kill burst is lethal.</p>';
+    '<h3>Waypoint actions</h3><div id="actions"></div><div class="row"><button id="kill">+ Kill</button><button id="miss">+ Miss</button><button id="cycle">+ Cycle gun</button><button id="wait">+ Wait</button><button id="equip">+ Watch</button><button id="quick">+ Quick pause</button><button id="bug">+ Bug throw</button><button id="defuse">+ Defuse</button></div>';
   $('duration').onchange=e=>{s.seconds=clamp(e.target.value);update();};
   previewTiming(s,selected);
   for(const [id,delta] of [['earlier',-1],['later',1]]){
@@ -320,7 +319,7 @@ function edit(){
       const field=document.createElement('label'),toggle=document.createElement('input');
       toggle.type='checkbox';toggle.checked=!!approachKill(a);toggle.disabled=!!a.ignoreSight;
       toggle.onchange=()=>{a.onSight=toggle.checked;update();};
-      field.title='Start the burst on the way to this stop when the target becomes visible. Put this action first.';
+      field.title='In physics, turn and run forward once the guard is visible. Leave unchecked to aim only at the stop.';
       field.append(toggle,' Fire on approach');el.append(field);
       const ignore=document.createElement('label'),override=document.createElement('input');
       override.type='checkbox';override.checked=!!a.ignoreSight;override.className='ignoreSight';
@@ -360,7 +359,14 @@ function add(action){
   $('actions').lastChild.scrollIntoView({block:'nearest'});
 }
 function select(i){
-  selected=i;moving=false;edit();draw();tab('editor');
+  selected=i;moving=false;
+  const point=route[i],level=tiles[point.t].deck;
+  const view=views.find(v=>v.i===level),q=view&&project(point,view);
+  if(!q||q.x<8||q.x>width-8||q.y<view.top+8||q.y>view.top+view.h-8){
+    $('follow').checked=false;
+    setDeck(deck<0?-1:level);
+  }
+  edit();tab('editor');
   document.querySelector('.stop.on')?.scrollIntoView({block:'nearest'});
 }
 $('stops').onclick=e=>{const b=e.target.closest('button');if(b)select(+b.dataset.i);};
@@ -650,7 +656,8 @@ function draw(){
       line({x:q.x+side*10,y:q.y},light?{x:tag.x-side*36,y:tag.y}:tag,color);
       trafficTag(tag,label(g.id)+' '+g.alertCause,color,'#12202bed');
     }
-    if((playing||sim.tick>0)&&route[sim.index]&&on(route[sim.index])){
+    const showSelection=!$('editor').hidden&&s&&on(s);
+    if((playing||sim.tick>0)&&route[sim.index]&&on(route[sim.index])&&!(showSelection&&sim.index===selected)){
       const q=at(route[sim.index]);
       title({x:q.x+(q.x>width-22?-11:11),y:q.y+(q.y<v.top+14?9:-9)},String(sim.index+1),mint,10);
     }
@@ -665,6 +672,16 @@ function draw(){
       dot(q,12,light?'rgba(255,244,222,0.5)':'#57321288',gold);title(q,'×',gold,16);
       const tag=placeTag(Math.max(38,Math.min(width-38,q.x)),q.y-19);
       if(tag)trafficTag(tag,label(hit.id)+' blocked',gold);
+    }
+    if(showSelection){
+      // Offset the number so characters at the stop and Bond's facing stay visible.
+      const q=at(s),text=String(selected+1),r=text.length>2?13:10;
+      const badge={x:q.x+(q.x>width-r-19?-17:17),y:q.y+(q.y<top+r+16?14:-14)};
+      const ink=light?'#fff':'#0b141e';
+      line(q,badge,mint,1.5);
+      dot(q,6,'transparent',mint);
+      dot(badge,r,mint,ink);
+      title(badge,text,ink,11);
     }
     ctx.restore();
     title({x:40,y:top+15},names[i].toUpperCase(),light?'#435f73':'#a1b7cc',10);
