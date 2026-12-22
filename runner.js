@@ -5,9 +5,10 @@ function download(name,data,type){
   a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 let routeName='';
+const isPreset=key=>Object.hasOwn(presets,key)||Object.hasOwn(autoPresets,key);
 function plan(){
   const key=$('preset').value;
-  return {version:1,preset:Object.hasOwn(presets,key)?key:'',name:routeName,
+  return {version:1,preset:isPreset(key)?key:'',name:routeName,
     target:clamp($('target').value),settings:config(),route:structuredClone(route)};
 }
 function setRouteName(name=''){
@@ -18,6 +19,9 @@ function setRouteName(name=''){
 }
 const maxRouteStops=1000;
 function restore(data){
+  if(data.version===2&&Number.isFinite(data.settings?.speed)){
+    data={...data,version:1,settings:{...data.settings,speed:data.settings.speed*scale}};
+  }
   if(data.version!==1||!Array.isArray(data.route)||data.route.length>maxRouteStops||
     !['00A','SA'].includes(data.settings?.difficulty)||
     (data.name!=null&&(typeof data.name!=='string'||data.name.length>100))||
@@ -25,10 +29,11 @@ function restore(data){
   data.settings.previous??=0;
   data.settings.intro??=false;
   if(typeof data.settings.intro!=='boolean')throw Error('Invalid intro setting');
+  if(data.settings.physics!==undefined&&typeof data.settings.physics!=='boolean')throw Error('Invalid movement mode');
   data.settings.burst??=killShots;
   for(const key of ['speed','jitter','seed','limit','previous','burst']){
     const n=data.settings[key];
-    if(!Number.isFinite(n)||n<+$(key).min||n>+$(key).max)throw Error('Invalid '+key);
+    if(!Number.isFinite(n)||(key==='speed'?(n<1||n>12):(n<+$(key).min||n>+$(key).max)))throw Error('Invalid '+key);
   }
   const duration=n=>Number.isFinite(n)&&n>=0&&n<=600;
   for(const s of data.route){
@@ -37,6 +42,7 @@ function restore(data){
     if(s.arrival!=null&&!duration(s.arrival))throw Error('Invalid arrival time');
     for(const a of s.actions){
       if(a.onSight!=null&&(a.type!=='kill'||typeof a.onSight!=='boolean'))throw Error('Invalid approach shot');
+      if(a.ignoreSight!==undefined&&(a.type!=='kill'||typeof a.ignoreSight!=='boolean'))throw Error('Invalid line of sight override');
       if(a.interval!=null&&(a.type!=='miss'||!Number.isInteger(a.interval)||a.interval<1||a.interval>60))throw Error('Invalid shot interval');
       if(a.fireWide!=null&&(a.type!=='kill'||typeof a.fireWide!=='boolean'))throw Error('Invalid fallback shot');
       if(a.mode!=null&&(a.type!=='miss'||!['wide','floor','approach'].includes(a.mode)))throw Error('Invalid shot mode');
@@ -56,11 +62,13 @@ function restore(data){
   }
   compile(data.route);
   setRouteName(data.name??'');
-  $('preset').value=Object.hasOwn(presets,data.preset)?data.preset:'';
+  $('preset').value=isPreset(data.preset)?data.preset:'';
   $('demo').disabled=!$('preset').value;
   $('intro').checked=data.settings.intro;
   if(duration(data.target))setTarget(data.target);
-  for(const k of ['speed','jitter','seed','limit','difficulty','previous','burst'])$(k).value=data.settings[k];
+  $('movement').value=data.settings.physics?'physics':'timed';
+  setPace(data.settings.speed);
+  for(const k of ['jitter','seed','limit','difficulty','previous','burst'])$(k).value=data.settings[k];
   route=structuredClone(data.route);selected=route.length?0:-1;update();fit(-1);
 }
 $('saveCancel').onclick=()=>$('saveDialog').close();
@@ -69,7 +77,9 @@ $('saveForm').onsubmit=e=>{
   const name=$('filename').value.trim().replace(/\.json$/i,'').replace(/[<>:"/\\|?*]/g,'_').replace(/[. ]+$/,'');
   if(!name)return $('filename').focus();
   $('filename').value=name;
-  download(name+'.json',JSON.stringify({...plan(),name},null,2),'application/json');
+  const file={...plan(),version:2,name};
+  file.settings.speed/=scale;
+  download(name+'.json',JSON.stringify(file,null,2),'application/json');
   $('saveDialog').close();
 };
 $('load').onclick=()=>$('file').click();
@@ -87,6 +97,17 @@ $('batch').onclick=()=>{
 };
 $('about').onclick=()=>$('info').showModal();
 for(const [key,preset] of Object.entries(presets))$('preset').add(new Option(preset.name,key));
+const searchGroup=document.createElement('optgroup');
+searchGroup.label='Search strategies · auto pace';
+for(const [key,{name,target,settings}] of Object.entries(searchStrategies)){
+  const title=name.slice(3);
+  searchGroup.append(new Option(settings.difficulty+' · '+clockLabel(target)+' · '+title,key));
+}
+$('preset').append(searchGroup);
+const benchmarkGroup=document.createElement('optgroup');
+benchmarkGroup.label='Benchmark · auto pace';
+benchmarkGroup.append(new Option('00A · 1:03 · Perfect Ace (auto)','aceAuto'));
+$('preset').append(benchmarkGroup);
 const custom=new Option('Custom route','');custom.disabled=true;$('preset').add(custom);
 function setTarget(seconds){
   if(+$('target').value===seconds)return;
@@ -106,8 +127,14 @@ function loadRoute(stops,key=''){
   route=stops;selected=route.length?0:-1;update();fit(-1);
 }
 $('preset').onchange=$('demo').onclick=()=>{
-  if($('preset').value.startsWith('saved:'))return loadSavedRoute($('preset').value);
-  loadRoute(recordRoute($('preset').value),$('preset').value);
+  const key=$('preset').value;
+  if(key.startsWith('saved:'))return loadSavedRoute(key);
+  if(Object.hasOwn(autoPresets,key)){
+    const preset=structuredClone(autoPresets[key]);
+    if($('movement').value==='physics')preset.settings.physics=true;
+    restore(preset);
+  }
+  else loadRoute(recordRoute(key),key);
   tab('editor');
 };
 $('example').onclick=()=>loadRoute(example());
@@ -120,22 +147,24 @@ $('newRoute').onclick=()=>{
 };
 $('fit').onclick=()=>fit();
 $('tiles').onchange=$('vision').onchange=$('traffic').onchange=draw;
-for(const key of ['speed','jitter','seed','limit','difficulty','previous','intro'])$(key).onchange=update;
+for(const key of ['movement','speed','jitter','seed','limit','difficulty','previous','intro'])$(key).onchange=update;
+$('speed').oninput=()=>{savedPace=null;showSpeedUnits();};
+$('jitter').oninput=showSpeedUnits;
 $('roll').onclick=()=>{$('seed').value=(config().seed+1)%4294967295;replayBest=null;reset();edit();};
 $('reset').onclick=reset;
 $('play').onclick=()=>{if(sim.done)reset();run(!playing);};
-$('step').onclick=()=>{run(false);sim.step();draw();status();};
+$('step').onclick=()=>{run(false);stepPlayback();draw();status();};
 $('seek').oninput=()=>run(false);
 $('seek').onchange=e=>{
   const target=+e.target.value*60;
   reset();
-  while(!sim.done&&sim.tick<target)sim.step();
+  while(!sim.done&&sim.tick<target)stepPlayback();
   draw();status();
 };
 function frame(now){
   if(playing&&previous!=null){
     carry+=Math.min(100,now-previous)*.06*parseFloat($('rate').value);
-    while(carry>=dt&&!sim.done){sim.step();carry-=dt;}
+    while(carry>=dt&&!sim.done){stepPlayback();carry-=dt;}
     if(sim.done){run(false);carry=0;}
     draw();status();
   }
@@ -235,7 +264,7 @@ function finishBatch(note){
   $('csv').disabled=$('pin').disabled=!rows.length;
   const source=snapshot.name||presets[snapshot.preset]?.name||'Custom';
   $('batchState').textContent=note+' · '+source+' · '+rows.length+' trials · '+snapshot.settings.difficulty+
-    ' · '+snapshot.route.length+' stops · seed '+snapshot.settings.seed;
+    ' · '+(snapshot.settings.physics?'Physics':'Route timing')+' · '+snapshot.route.length+' stops · seed '+snapshot.settings.seed;
   if(rows.length)report();
 }
 $('start').onclick=async()=>{
@@ -375,7 +404,7 @@ function compareRoutes(){
       const j=comparisons.indexOf(c);
       for(const id of ['pairA','pairB'])$(id).options[j].text=(j+1)+' · '+c.name;
     };
-    card.querySelector('p').append(settings.difficulty+' · Seed '+settings.seed+' · Limit '+settings.limit+'s',document.createElement('br'),c.order);
+    card.querySelector('p').append(settings.difficulty+' · '+(settings.physics?'Physics':'Route timing')+' · Seed '+settings.seed+' · Limit '+settings.limit+'s',document.createElement('br'),c.order);
     if(!paired)drawDistribution(card.querySelector('.histogram'),[g],scale,target);
     card.querySelector('.load').onclick=()=>{$('comparison').close();restore(saved);tab('editor');};
     card.querySelector('.remove').onclick=()=>{comparisons.splice(comparisons.indexOf(c),1);compareRoutes();};
@@ -412,6 +441,20 @@ $('pin').onclick=()=>{
 $('csv').onclick=()=>{
   const source=snapshot.preset||'custom';
   download('frigate-'+snapshot.settings.difficulty+'-'+source+'-'+snapshot.settings.seed+'.csv',
-    batchCSV(rows.map(r=>({...r,preset:source}))),'text/csv');
+    batchCSV(rows.map(r=>({...r,speed:r.speed==null?null:r.speed/scale,physics:!!snapshot.settings.physics,preset:source}))),'text/csv');
 };
-update();fit();requestAnimationFrame(frame);
+update();fit();
+const searchParams=new URLSearchParams(location.search),initialStrategy=searchParams.get('strategy');
+if(!location.hash&&Object.hasOwn(autoPresets,initialStrategy)){
+  const initial=structuredClone(autoPresets[initialStrategy]);
+  const speed=Number(searchParams.get('speed'));
+  if([4.5,4.6,4.7,4.8,4.9,5,5.25,5.5].includes(speed))initial.settings.speed=speed;
+  const pace=Number(searchParams.get('pace'));
+  if(pace*scale>=1&&pace*scale<=12)initial.settings.speed=pace*scale;
+  if(searchParams.get('movement')==='physics')initial.settings.physics=true;
+  restore(initial);
+}else if(!location.hash&&searchParams.get('movement')==='physics'&&Object.hasOwn(presets,initialStrategy)){
+  $('movement').value='physics';
+  loadRoute(recordRoute(initialStrategy),initialStrategy);
+}
+requestAnimationFrame(frame);

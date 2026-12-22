@@ -13,6 +13,8 @@ class GERandom {
   byte(){return this.next()&255;}
 }
 const {scale,npcRadius}=World, dt=2, fadeTicks=90;
+// NTSC chrSawTargetRecently and chrHeardTargetRecently have independent clocks.
+const recentTarget=(now,stamp)=>stamp>0&&now-stamp<600;
 // chrlvActionTick runs the list when sleep becomes strictly negative.
 const sleepTicks=n=>(Math.floor(n/dt)+1)*dt;
 const surrenderTicks=sleepTicks(16);
@@ -52,9 +54,27 @@ function defusePosition(target){
   const deck=World.tiles[gadgets[target].t].deck;
   return {x,z,t:World.tiles.find(tile=>tile.deck===deck&&World.contains(tile,{x,z})).t};
 }
-// US full-pause timings at +10 degrees in docs/forum_facts_indexed.txt, lines 846–1008.
-const watchTicks=[218,204,188,174,161,148,145];
-const transition=(action,count)=>action.type==='quick'?34:action.ticks??watchTicks[Math.min(6,count)];
+// Wyst3r's US round trips (docs/forum_facts_indexed.txt, 846–1012).
+// -45° falls between two 221-tick measurements. For later openings use the
+// available look-down samples, then the measured low-angle plateau.
+const watchTicks=[221,202,188,174,161,148,145];
+const quickTicks=34;
+function watchTiming(action,count){
+  // A quick pause reverses the hand animation before reaching the menu.
+  if(action.type==='quick')return {total:quickTicks};
+  const prior=Math.min(6,count);
+  const align=ticks=>Math.ceil(ticks/dt)*dt;
+  const normal=align(watchTicks[prior]);
+  const total=action.ticks==null?normal:align(action.ticks);
+  // bondview2.c states 6–8: zoom out 45, then lower the arm over 40
+  // while pitch returns over max(40+20, |-45 - -40|). Estimate the
+  // split from this exit sequence, retaining the measured full trip.
+  const speed=Math.min(1.7,1.1**prior);
+  const exit=align(45/speed)+align(60/speed);
+  const out=Math.round(total*exit/normal/dt)*dt;
+  return {enter:total-out,out,total};
+}
+const approachKill=a=>a?.type==='kill'&&a.onSight&&!a.ignoreSight;
 const floorY=p=>World.tiles[p.t].y;
 const propY=p=>p.arrivalY??(floorY(p)+90*scale);
 function inEscapeRange(h){
@@ -305,20 +325,67 @@ function legTiming(stop,depart,distance,autoSpeed){
   const speed=ticks>0?distance/ticks:autoSpeed;
   return {depart,distance,ticks,speed,late};
 }
+// NTSC upright forward + one fixed strafe. Use mean root motion in the
+// sprint loop (frames 7.5..17), not a fitted pace or the debug fast-Bond code.
+// initBondDATAdefaults sums whole frames for the lateral coefficient.
+// For forward travel approximate the first half frame by linear interpolation.
+const sprintSide=1790*.1/9.5*.5*.9;
+const sprintForward=(1790-157*.5)*.1/9.5*.5*.9*1.08;
+const yawRate=3.5*Math.PI/180;
+const angleDiff=a=>Math.atan2(Math.sin(a),Math.cos(a));
+class BondMotion {
+  constructor(){
+    this.forward=0;this.side=0;this.held=0;this.boost=1;
+    this.yaw=null;this.turnTicks=0;this.turnRadians=0;this.boostTicks=0;
+    this.distance=0;this.travelTicks=0;this.movingTicks=0;
+  }
+  input(run){
+    // bondview2.c applies the previous bonus before updating speedboost.
+    // bheadUpdatePos smooths the two components in Bond's local frame.
+    this.forward=.93*this.forward+.07*(run?sprintForward*this.boost:0);
+    this.side=.93*this.side+.07*(run?sprintSide:0);
+    this.held=run?this.held+1:0;
+    if(run&&this.boost>=1.25)this.boostTicks++;
+    this.boost=Math.max(1,Math.min(1.25,this.boost+(this.held>=180 ? .01 : -.01)));
+  }
+  steer(b,next){
+    const goal=b.path[0],dx=goal.x-b.x,dz=goal.z-b.z;
+    const len=Math.hypot(dx,dz),heading=Math.atan2(dx,dz);
+    const offset=Math.atan2(this.side,this.forward);
+    if(this.yaw===null)this.yaw=heading-offset;
+    const speed=Math.hypot(this.forward,this.side)*scale;
+    // Lead into bends. Aim for the bisector at the vertex, limiting the
+    // advance to keep positive progress even on a complete reversal.
+    let lead=0;
+    if(next&&World.dist(goal,next)>1e-6){
+      const bend=angleDiff(Math.atan2(next.x-goal.x,next.z-goal.z)-heading);
+      const half=Math.min(Math.abs(bend)/2,Math.PI/2-yawRate);
+      lead=Math.sign(bend)*Math.max(0,half-len*yawRate/speed);
+    }
+    const delta=angleDiff(heading+lead-offset-this.yaw);
+    const turn=Math.max(-yawRate,Math.min(yawRate,delta));
+    this.yaw=angleDiff(this.yaw+turn);
+    this.turnRadians+=Math.abs(turn);
+    if(Math.abs(turn)>1e-6)this.turnTicks++;
+    this.dx=Math.sin(this.yaw+offset);this.dz=Math.cos(this.yaw+offset);
+    return speed;
+  }
+}
 class Simulation {
   constructor(route,settings,record=true){
     this.route=route;this.cfg=settings;this.record=record;
     if(record)this.legs=[];
     this.rng=new GERandom(settings.seed);
     this.execution=new GERandom((settings.seed^0xc5a31b47)>>>0);
-    this.tick=0;this.clock=0;this.index=0;this.events=[];this.lines=[];
+    this.tick=0;this.index=0;this.events=[];this.lines=[];
     this.required=settings.difficulty==='SA'?4:5;
     this.item='D5K';this.noise=0;this.hits=0;this.missed=0;this.escaped=0;
-    this.watchCount=settings.previous||0;this.watchTime=0;this.pause=0;
+    this.watchCount=settings.previous||0;this.watchTime=0;this.watchEnd=0;
     this.gadgets={};this.contests=0;this.detours=0;this.landings=[];
     this.doors=World.doors.map(d=>new Door(d));this.doorWait=0;
     this.shots=0;this.heard=0;this.kills=0;this.recentObservers=0;this.witnessAlerts=0;
     this.bond={...World.pads[176],id:-1,path:[],state:'ready',radius:bondRadius};
+    if(settings.physics)this.motion=new BondMotion();
     this.people=stage.actors.map(([id,pad,ai,partner,hearing,vision,flags])=>({
       ...World.pads[pad],id,ai,partner,hearing,vision,canClone:!!(flags&4),state:ai===1026?'captive':ai===1027?'aiming':'idle',
       next:0,path:[],blocked:0,lastVisible:0,rolls:0,radius:npcRadius,contests:0
@@ -352,6 +419,11 @@ class Simulation {
     }
     const distance=stop.arrival==null?stop.length:this.bond.path.reduce((d,p,i)=>
       d+World.dist(p,this.bond.path[i-1]||this.bond),0);
+    if(this.motion){
+      if(this.record)this.legs.push({depart:this.tick,distance});
+      this.holdUntil=0;
+      return;
+    }
     const leg=legTiming(stop,this.tick,distance,this.cfg.speed);
     if(this.record)this.legs.push(leg);
     if(leg.late)this.log('Waypoint '+(this.index+1)+' target passed · using auto speed');
@@ -384,7 +456,7 @@ class Simulation {
   }
   sees(g,clear){
     // chrCheckTargetInSight, speedrating=0 and no 007 slider.
-    if(!g.lastSeen||this.tick-g.lastSeen>=600){
+    if(!recentTarget(this.tick,g.lastSeen)){
       const dx=this.bond.x-g.x,dz=this.bond.z-g.z;
       const d=hearingDistance(this.bond,g)*scale;
       const angle=Math.acos(Math.min(1,Math.max(-1,(g.dx*dx+g.dz*dz)/(Math.hypot(dx,dz)||1))));
@@ -427,20 +499,20 @@ class Simulation {
   }
   standDown(g){
     g.state='idle';g.next=this.tick+6;
-    g.alertCause=null;g.pendingSound=null;
+    g.alertCause=null;g.pursuing=null;g.path=[];g.segment=null;g.waiting=null;
+    g.magic=false;g.traveled=0;g.startTravel=false;g.blocked=0;
   }
   alert(g,heard=false,cause='near miss'){
     if(heard){
-      if(g.ai!==2)return;
-      // Update memory without redirecting a run or restarting its label.
+      // chrCheckGuardsHeardSound records a timestamp even during other actions.
+      // Only the standard list tests it. A running guard keeps the plotted course.
       this.remember(g,true);
-      if(g.state==='idle'&&!g.pendingSound)
-        g.pendingSound={item:this.item,distance:Math.round(hearingDistance(this.bond,g))};
+      g.lastSound={item:this.item,distance:Math.round(hearingDistance(this.bond,g))};
       return;
     }
     if(g.state!=='idle')return;
     if(cause==='near miss'){g.nearMiss=true;return;}
-    g.pendingSound=null;g.state='alert';
+    g.state='alert';
     this.markAlert(g,cause);
     g.pointed=true;
 
@@ -482,7 +554,7 @@ class Simulation {
     if(round===1&&kill)this.burstWide=false;
     // A recorded burst continues into empty space if the target left the lane.
     if(kill&&this.burstWide)return this.fire({type:'miss',shots:action.shots},round);
-    if(!sound[this.item]||kill&&(!target||target.dead||!this.visible(b,target))){
+    if(!sound[this.item]||kill&&(!target||target.dead||(!action.ignoreSight&&!this.visible(b,target)))){
       if(round>1&&target?.state==='hit'){
         // Frigate ai_2 transfers a wounded taker to the standard guard list.
         target.ai=2;target.state='idle';target.next=this.tick+dt;
@@ -530,6 +602,7 @@ class Simulation {
       const dx=g.x-b.x,dz=g.z-b.z;
       const u=((end.x-b.x)*dx+(end.z-b.z)*dz)/(World.dist(b,end)**2||1);
       const near=u>0&&u<=1&&World.dist(g,World.mix(b,end,u))<32&&this.visible(b,g);
+      if(g.ai!==1026&&hearingDistance(b,g)<radius*g.hearing)this.alert(g,true);
       if(g.ai===1026){
         if(near&&g.state==='running'&&!inEscapeRange(g)){
           g.state='surrender';g.next=this.tick+surrenderTicks;g.flip=this.rng.next()&1;
@@ -537,8 +610,7 @@ class Simulation {
         }
       }else if(g.ai===1027){
         if(near)this.threaten(g);
-      }else if(g.ai===2&&hearingDistance(b,g)<radius*g.hearing)this.alert(g,true);
-      else if(near)this.alert(g);
+      }else if(near)this.alert(g);
     }
     return true;
   }
@@ -621,8 +693,8 @@ class Simulation {
     }
     return false;
   }
-  avoid(a,other,goal){
-    a.blocked=(a.blocked||0)+dt;a.bump=this.tick;
+  avoid(a,other,goal,elapsed=dt){
+    a.blocked=(a.blocked||0)+elapsed;a.bump=this.tick;
     const separation=a.radius+other.radius, len=World.dist(a,goal);
     // Bypass an occupied intermediate node only if the next leg is walkable.
     if(a.path.length>1&&World.dist(other,goal)<separation&&World.walkable(a,a.path[1],a.radius)){
@@ -666,7 +738,7 @@ class Simulation {
       if(alternative.length>1)a.path.splice(0,1,...alternative);
     }
   }
-  doorway(a,p,goal){
+  doorway(a,p,goal,elapsed=dt){
     for(const door of this.doors){
       const d=door.d;
       if(Math.abs(floorY(a)-floorY(d))>=85||World.dist(a,d)>200*scale+door.width/2)continue;
@@ -680,7 +752,7 @@ class Simulation {
       if(blocked||approaching&&!door.clear(a.radius)&&(before*after<=0||Math.abs(after)<a.radius+2.25)){
         if(a.id<0){
           if(a.waiting!==door)this.log('Waiting for door '+(d.i+1));
-          a.waiting=door;this.doorWait+=dt;
+          a.waiting=door;this.doorWait+=elapsed;
         }
         return true;
       }
@@ -688,8 +760,9 @@ class Simulation {
     a.waiting=null;
     return false;
   }
-  move(a,speed){
-    let budget=speed*dt;
+  move(a,speed,motion=null){
+    const elapsed=motion?1:dt;
+    let budget=speed*elapsed;
     let faced=false;
     if(a!==this.bond&&a.age!=null){
       a.age++;
@@ -735,7 +808,12 @@ class Simulation {
       }
       // Bound swept steps even for manually specified, very short leg times.
       // Rounding on the last targeted step must not cost another update.
-      const reach=a===this.bond&&this.route[this.index]?.arrival!=null&&Math.abs(budget-len)<1e-7?len:budget;
+      // Constrain attempted velocity to the existing collision-tested path.
+      // Recompute the projection if this tick crosses an intermediate vertex.
+      const projection=motion?(motion.dx*(goal.x-a.x)+motion.dz*(goal.z-a.z))/len:1;
+      if(projection<=1e-7)return;
+      const reach=motion?budget*projection:
+        a===this.bond&&this.route[this.index]?.arrival!=null&&Math.abs(budget-len)<1e-7?len:budget;
       const f=Math.min(1,reach/len,a.magic?1:12/len),p=World.mix(a,goal,f);
       if(a.id===-1||a.age==null){a.dx=(goal.x-a.x)/len;a.dz=(goal.z-a.z)/len;}
       p.t=f===1?goal.t:World.stepTile(a,p,goal);
@@ -744,7 +822,7 @@ class Simulation {
         if(around.length>1)a.path.splice(0,1,...around);
         return;
       }
-      if(!a.magic&&this.doorway(a,p,goal))return;
+      if(!a.magic&&this.doorway(a,p,goal,elapsed))return;
       if(a===this.bond)this.slipPast(a,p,goal);
       const other=this.blocker(a,p,a.magic);
       if(other){
@@ -762,7 +840,7 @@ class Simulation {
           const id=World.pads.indexOf(goal);
           this.log(label(a.id)+' blocked by '+(other.id<0?'Bond':label(other.id))+
             (id<0?' at landing':' at pad '+id.toString(16).toUpperCase())+' · walking');
-        }else this.avoid(a,other,goal);
+        }else this.avoid(a,other,goal,elapsed);
         return;
       }
       if(a.traffic&&goal.avoid){
@@ -772,20 +850,30 @@ class Simulation {
         if(next)a.traffic.detour+=Math.max(0,len*f+World.dist(p,next)-World.dist(a,next))/speed;
       }
       a.arrivalY=a.magic?goal.padY:undefined;
-      Object.assign(a,p);budget-=len*f;
+      Object.assign(a,p);budget-=len*f/projection;
       if(f===1){a.path.shift();a.blocked=0;}
     }
   }
   watchAction(act){
-    const ticks=transition(act,this.watchCount++);
-    this.watchEnd=this.tick+Math.ceil(ticks/dt)*dt;
-    this.ready=this.watchEnd;
+    const {enter,out,total}=watchTiming(act,this.watchCount++);
+    this.ready=this.watchEnd=this.tick+total;
     if(act.type==='quick'){
-      this.log('Quick pause · '+ticks+' ticks');
+      this.watchPhase='Quick pause';
+      this.log('Quick pause · '+total+' ticks');
     }else{
-      this.menu={at:this.tick+Math.floor(ticks/2),seconds:act.seconds,item:act.item};
-      this.log('Watch · '+act.item+' · '+ticks+' transition ticks');
+      this.watchPhase='Watch in';
+      this.watchExit=this.tick+enter;
+      this.watchItem=act.item;
+      this.log('Watch · '+act.item+' · '+enter+' ticks in, '+out+' out');
+      if(!enter)this.closeWatch();
     }
+  }
+  closeWatch(){
+    // Menu selection is instantaneous in mission time, including for old
+    // routes that recorded real-world menu dwell in the seconds field.
+    this.item=this.watchItem;
+    this.watchPhase='Watch out';
+    this.watchExit=null;
   }
   gadget(act){
     const bug=act.type==='bug',b=this.bond;
@@ -805,11 +893,30 @@ class Simulation {
     this.log(name+' marked');
     if(this.record)this.lines.push({a:{...b},b:goal,kind:'gadget',until:this.tick+45});
   }
+  advanceMotion(){
+    const b=this.bond,m=this.motion;
+    for(let i=0;i<dt;i++){
+      while(b.path.length&&World.dist(b,b.path[0])<1e-6)b.t=b.path.shift().t;
+      // The action scheduler advances every two ticks. A vertex reached on
+      // the first tick must not release the stick for the unused half-update.
+      m.input(b.path.length>0||i===1&&m.held>0);
+      if(!b.path.length)continue;
+      const next=b.path[1]??this.route[this.index+1]?.points[0];
+      const x=b.x,z=b.z;
+      this.speed=m.steer(b,next);
+      m.travelTicks++;
+      this.move(b,this.speed,m);
+      const d=Math.hypot(b.x-x,b.z-z);
+      if(d>1e-7){m.distance+=d;m.movingTicks++;}
+      if(this.leftBoat&&World.tiles[b.t].room===boatRoom)break;
+    }
+  }
   player(){
     const b=this.bond,stop=this.route[this.index];
     if(!stop)return;
     if(this.tick<this.holdUntil)return;
-    if(b.path.length)this.move(b,this.speed);
+    if(this.motion)this.advanceMotion();
+    else if(b.path.length)this.move(b,this.speed);
     const room=World.tiles[b.t].room;
     if(room!==boatRoom&&room!==rampRoom)this.leftBoat=true;
     if(this.leftBoat&&room===boatRoom){
@@ -827,11 +934,11 @@ class Simulation {
       // between rounds and respect actual movement delays and weapon cadence.
       const next=stop.actions[this.action];
       const following=stop.actions[this.action+1];
-      if(next?.type==='switch'&&(following?.mode==='approach'||following?.onSight)){
+      if(next?.type==='switch'&&(following?.mode==='approach'||approachKill(following))){
         this.item=next.item;this.action++;this.log('Cycle to '+this.item);
       }
       const burst=stop.actions[this.action];
-      if(burst?.type==='kill'&&burst.onSight){
+      if(approachKill(burst)){
         if(!this.round&&!this.visible(b,this.actor[burst.id]))return;
       }else if(burst?.type!=='miss'||burst.mode!=='approach')return;
       else if(!this.round){
@@ -1058,30 +1165,38 @@ class Simulation {
     }
     if(g.reaction)return this.tickReaction(g);
     // m_RunToBond yields once per update, checking sight before moving again.
-    if(g.state==='chasing'&&g.path.length){
+    if(g.state==='chasing'&&g.path.length&&this.recentObservers<10){
       if(this.sees(g))return this.attack(g);
       g.lastWalk=time; // chrlvTickGoPos also runs during offscreen travel
       this.move(g,guardSpeed);
       return;
     }
-    if(time<g.next)return;
+    // m_RunToBond returns to the beginning of the caller's list on stopping.
+    // AI_Return is not an AI_Yield. Recheck sight and hearing on this update.
+    const stopped=g.state==='chasing';
+    if(stopped)this.standDown(g);
+    else if(time<g.next)return;
     const seen=this.sees(g);
     if(g.state==='idle'){
       // m_StandardGuard checks IFISeeBond before IFIHeardBondRecently.
-      const sound=g.pendingSound,near=g.nearMiss;g.pendingSound=null;g.nearMiss=false;
+      const sound=g.ai===2&&recentTarget(time,g.lastHeard)&&g.lastSound;
+      const near=g.nearMiss;g.nearMiss=false;
       if(seen){
         this.markAlert(g,'seen');
         this.log(label(g.id)+' alerted · spotted Bond');
         if(g.ai===5)g.ai=2;
         return this.attack(g);
       }
-      if(sound){
+      if(sound&&this.recentObservers<10&&
+         (World.dist(g,b)>=30*scale||Math.abs(floorY(g)-floorY(b))>=75)){
         this.markAlert(g,'heard');this.heard++;
-        this.log(label(g.id)+' alerted · heard '+sound.item+' at '+sound.distance+' units');
+        this.log(label(g.id)+' alerted · heard '+sound.item+' at '+sound.distance+' units'+
+          (time-g.lastHeard>=20?' · '+((time-g.lastHeard)/60).toFixed(2)+'s ago':''));
         // m_TryCloneSendOrRunToBond falls through to RunToBond for every
         // Frigate guard. No GuardRecord has GUARD_SETUP_FLAG_CHR_CLONE.
         return this.pursue(g);
       }
+      if(stopped)return;
       if(near){
         this.markAlert(g,'near miss');g.ai=2;
         this.log(label(g.id)+' alerted · near miss');
@@ -1103,12 +1218,6 @@ class Simulation {
     }
     if(g.ai===5)g.ai=2; // m_SimpleGuardDeaf returns to standard guard after activation.
     if(seen)return this.attack(g);
-    if(g.state==='chasing'){
-      g.magic=false;g.pursuing=null;
-      if(!(g.lastHeard>0&&time-g.lastHeard<600)||World.dist(g,b)<15&&Math.abs(floorY(g)-floorY(b))<75){
-        this.standDown(g);return;
-      }
-    }
     this.pursue(g);
   }
   run(h,resume=false,byte=this.rng.byte()){
@@ -1157,16 +1266,10 @@ class Simulation {
   }
   step(){
     if(this.done)return;
-    if(this.menu&&this.tick>=this.menu.at){
-      this.item=this.menu.item;
-      this.pause=Math.round(this.menu.seconds*60);this.menu=null;
-    }
-    if(this.pause>0){
-      const wait=Math.min(dt,this.pause);this.clock+=wait;this.pause-=wait;return;
-    }
-    this.clock+=dt;
+    // Only Bond's next action is gated. The world ticks through both phases.
     if(this.tick<this.watchEnd)this.watchTime+=dt;
     this.tick+=dt;
+    if(this.tick===this.watchExit)this.closeWatch();
     if(this.record){
       this.lines=this.lines.filter(l=>l.until>this.tick);
       this.landings=this.landings.filter(l=>l.until>this.tick);
@@ -1186,12 +1289,19 @@ class Simulation {
   result(){
     const sec=n=>n==null?null:n/60;
     const row={seed:this.cfg.seed,difficulty:this.cfg.difficulty,speed:this.cfg.speed,jitter:this.cfg.jitter,
-      limit:this.cfg.limit,objective:sec(this.objective),route:sec(this.finish),boat:sec(this.boat),watch:sec(this.clock-this.tick),
+      limit:this.cfg.limit,objective:sec(this.objective),route:sec(this.finish),boat:sec(this.boat),watch:0,
       hostageWait:this.finish==null||this.objective==null?null:sec(Math.max(0,this.objective-this.finish)),
       watchTransitions:sec(this.watchTime),priorPauses:this.cfg.previous||0,contests:this.contests,detours:this.detours,
       bug:sec(this.gadgets.heli),bridge:sec(this.gadgets.bridge),engine:sec(this.gadgets.engine),
       elapsed:sec(this.tick),skipped:this.missed,guardShots:this.hits,draws:this.rng.draws,
       doorWait:sec(this.doorWait),shots:this.shots,kills:this.kills,heard:this.heard,witnessAlerts:this.witnessAlerts,intro:!!this.cfg.intro};
+    if(this.motion){
+      const m=this.motion;
+      Object.assign(row,{physics:true,speed:null,jitter:null,turnTicks:m.turnTicks,
+        turnDegrees:m.turnRadians*180/Math.PI,boostTicks:m.boostTicks,
+        movingSpeed:m.distance/scale/(m.movingTicks||1),travelSpeed:m.distance/scale/(m.travelTicks||1),
+        overallSpeed:m.distance/scale/((this.boat??this.finish??this.tick)||1)});
+    }
     for(const h of this.hostages){
       const g=this.actor[h.partner],k=label(h.id);
       const {blocked,retry,detour,guards}=h.traffic;

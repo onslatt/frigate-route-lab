@@ -58,6 +58,41 @@ function checks(){
   for(const i of all)for(const j of all)connected(i,j,path(pads[i],pads[j]));
   const route=compile(example());
   const settings={seed:123,speed:6,limit:120,difficulty:'00A',jitter:0};
+  checkPhysics();
+  function checkPhysics(){
+    // Physics is independent of fitted travel times, speed and per-leg jitter.
+    const motion=new BondMotion();
+    for(let i=0;i<179;i++)motion.input(true);
+    assert(motion.boost===1,'no early boost');
+    motion.input(true);
+    assert(Math.abs(motion.boost-1.01)<1e-8,'boost onset');
+    for(let i=0;i<80;i++)motion.input(true);
+    assert(motion.boost===1.25&&motion.forward>0&&motion.side>0,'sustained fixed strafe');
+    const prior=motion.forward;
+    motion.input(false);
+    assert(motion.forward===prior*.93&&motion.boost===1.24&&motion.held===0,'momentum and bonus decay');
+    for(const angle of [Math.PI/2,-Math.PI/2,Math.PI]){
+      const m=new BondMotion(),b={x:0,z:0,path:[{x:0,z:100}]};
+      m.input(true);m.steer(b);
+      b.path=[{x:100*Math.sin(angle),z:100*Math.cos(angle)}];
+      for(let i=0;i<52;i++){
+        const old=m.yaw;
+        m.input(true);m.steer(b);
+        assert(m.side>0&&Math.abs(angleDiff(m.yaw-old))<=yawRate+1e-9,'fixed strafe and bounded yaw');
+      }
+      assert(Math.abs(angleDiff(Math.atan2(m.dx,m.dz)-angle))<1e-8,'finishes turn');
+    }
+    const physicsTrial=(path,speed,jitter,record)=>{
+      const s=new Simulation(compile(path),{...settings,speed,jitter,physics:true},record);
+      while(!s.done)s.step();
+      return s.result();
+    };
+    const original=recordRoute('ace00');
+    const timed=physicsTrial(original,2,40,true);
+    for(const stop of original){stop.arrival=.1;stop.seconds=.02;}
+    assert(timed.boat>0&&timed.turnTicks>0&&timed.boostTicks>0&&timed.movingSpeed>timed.overallSpeed&&
+      JSON.stringify(timed)===JSON.stringify(physicsTrial(original,12,0,false)),'physics playback and batch parity');
+  }
   const schedule=compile([
     {...recordRoute()[0],arrival:10,actions:[{type:'wait',seconds:1},{type:'quick'}]},
     {...pads[143],arrival:14,actions:[],seconds:0}
@@ -146,8 +181,8 @@ function checks(){
       shot.fire({type:'kill',id:to,shots:1},1)&&shot.actor[to].dead,'shot across linked decks '+from);
     assert(shot.firingUntil>shot.tick&&!shot.lines.length,'firing flash without shot lines');
   }
-  checkBursts(preset,row,41,9,[11,10,8]);
-  assert(!video.actor[11].dead&&!video.actor[10].dead&&!video.actor[8].dead,'return corridor guards moved out of sight');
+  checkBursts(preset,row,41,9,[11,10]);
+  assert(!video.actor[11].dead&&!video.actor[10].dead&&video.actor[8].dead,'return corridor sight at seed 123');
   assert(row.engine<row.bug&&row.bug<row.bridge&&row.bridge<row.route,'video devices');
   assert(row.H5Shot<row.H4Shot&&row.H4Shot<row.H2Shot&&row.H2Shot<row.H3Shot&&
     row.H3Shot<row.H1Shot&&row.H6Shot===null,'video taker order');
@@ -191,7 +226,7 @@ function checks(){
     assert(result.boat!=null&&result.boat===result.route&&tiles[run.bond.t].room===boatRoom,key+' boat exit room');
     assert(JSON.stringify(result)===JSON.stringify(trial(false,spec,path).result()),key+' replay parity');
     assert(result.route!=null&&Math.floor(result.route)===spec.target,key+' boat return');
-    checkBursts(path,result,shots,kills,{fast00:[33,11,0,2],engine:[10],aceSA:[31],introSA:[2]}[key]||[]);
+    checkBursts(path,result,shots,kills,{fast00:[11,0,2],engine:[10],aceSA:[31],introSA:[2]}[key]||[]);
     if(key==='engine'){
       const deck=run.events.filter(e=>e.message.includes('into deck'));
       assert(deck.length===12&&deck[0].message.includes('1/9')&&deck[8].message.includes('9/9')&&
@@ -295,13 +330,13 @@ function checks(){
   const listener=noise.people.find(g=>g.ai===2),deaf=noise.people.find(g=>g.ai===5);
   noise.people=[listener,deaf];noise.visible=()=>false;
   for(const g of noise.people)Object.assign(g,pads[176],{x:noise.bond.x+220});
-  noise.item='Phantom';noise.noise=sound.Phantom[0];
+  noise.item='Phantom';noise.noise=sound.Phantom[0];noise.tick=dt;
   const burst={type:'miss',shots:2};
   noise.fire(burst,1);
   assert(noise.heard===0&&listener.state==='idle','outside first sound radius');
   noise.fire(burst,2);
-  assert(listener.pendingSound&&!deaf.pendingSound&&deaf.lastHeard==null,'only the hearing guard registers noise');
-  noise.guard(listener);
+  assert(listener.lastHeard===dt&&deaf.lastHeard===dt,'sound timestamps are independent of the active AI list');
+  noise.guard(listener);noise.guard(deaf);
   assert(noise.heard===1&&listener.alertCause==='heard'&&deaf.state==='idle','weapon hearing and AI list');
   const cycle=new Simulation([],settings),observer=cycle.actor[0];
   cycle.tick=10;cycle.alert(observer,true);
@@ -309,7 +344,7 @@ function checks(){
   cycle.guard(observer);
   assert(observer.alertCause==='seen'&&cycle.heard===0,'sight wins a simultaneous hearing check');
   cycle.tick=24;cycle.alert(observer,true);
-  assert(observer.lastHeard===24&&observer.alertCause==='seen'&&observer.alertTick===10&&!observer.pendingSound,
+  assert(observer.lastHeard===24&&observer.alertCause==='seen'&&observer.alertTick===10&&observer.lastSound,
     'later shots update memory only');
   cycle.sees=()=>false;
   observer.reaction=null;observer.state='chasing';observer.path=[];observer.next=0;cycle.tick=630;
@@ -320,6 +355,26 @@ function checks(){
   cycle.tick=652;cycle.sees=()=>true;cycle.guard(observer);
   assert(observer.reaction&&observer.alertCause==='heard'&&observer.alertTick===640,
     'seeing Bond during a sound pursuit retains the original label');
+  // Stop on the old course after a second shot. Simulate a failed replot, then
+  // retry on the next standard-list check without producing another shot.
+  const retry=new Simulation([],{...settings,physics:true}),sentinel=retry.actor[0];
+  retry.visible=()=>false;retry.tick=10;retry.alert(sentinel,true);retry.guard(sentinel);
+  const oldGoal=sentinel.pursuing;
+  retry.tick=80;Object.assign(retry.bond,pads[73]);retry.item='Phantom';retry.alert(sentinel,true);
+  assert(sentinel.pursuing===oldGoal&&sentinel.lastHeard===80,'recent noise leaves course intact');
+  sentinel.path=[];retry.recentObservers=10;retry.tick=100;retry.guard(sentinel);
+  assert(sentinel.state==='idle'&&sentinel.lastHeard===80&&!sentinel.pursuing,'standing down keeps hearing memory');
+  retry.recentObservers=0;retry.tick=678;retry.guard(sentinel);
+  assert(sentinel.state==='chasing'&&sentinel.alertTick===678&&sentinel.alertCause==='heard'&&
+    sentinel.pursuing.t===pads[73].t&&retry.heard===2,'remembered shot restarts pursuit before ten seconds');
+  sentinel.path=[];retry.tick=680;retry.guard(sentinel);
+  assert(sentinel.state==='idle'&&!sentinel.alertCause,'hearing expires at exactly ten seconds');
+  sentinel.lastSeen=90;sentinel.dx=0;sentinel.dz=0;sentinel.vision=0;
+  retry.tick=688;assert(!retry.sees(sentinel,false),'recent sight still requires an open line');
+  retry.tick=690;assert(!retry.sees(sentinel,true),'vision range applies again at ten seconds');
+  sentinel.lastSeen=92;retry.visible=()=>true;retry.guard(sentinel);
+  assert(sentinel.alertCause==='seen'&&sentinel.alertTick===690&&sentinel.lastSeen===690,
+    'recent visual contact bypasses range and restarts the attack');
   assert(stage.actors.every(a=>a[4]===1),'Frigate hearing multipliers');
   assert(Math.abs(handNoise(1,'PP7',true)-(3-2/60))<1e-6,'decay before hearing');
   assert(handNoise(8,'D5K',false)>7&&handNoise(8,'D5K',true)<7,'cap only when firing');
@@ -332,7 +387,7 @@ function checks(){
   ear.hearing=.5;vertical.fire(shot,1);
   assert(ear.state==='idle','reduced hearing scale');
   ear.hearing=1;vertical.fire(shot,1);
-  assert(ear.pendingSound&&ear.lastSeen==null&&ear.target.t===pads[171].t,'sound locates Bond without line of sight');
+  assert(ear.lastSound&&ear.lastSeen==null&&ear.target.t===pads[171].t,'sound locates Bond without line of sight');
   // A new sound must not replace the destination at the next pursuit update.
   const chase=new Simulation([],settings),guard=chase.actor[0];
   chase.people=[guard];chase.tick=30;chase.remember(guard);
@@ -371,11 +426,9 @@ function checks(){
   const menuRoute=example([]);
   menuRoute[0].actions=[{type:'miss',mode:'floor',shots:3},{type:'equip',item:'Defuser',ticks:0,seconds:.5}];
   const menuSim=new Simulation(compile(menuRoute),settings,false);
-  while(!menuSim.menu&&!menuSim.done)menuSim.step();
+  while(!menuSim.watchCount&&!menuSim.done)menuSim.step();
   const residual=menuSim.noise;
-  menuSim.step();
-  assert(menuSim.item==='Defuser'&&menuSim.pause>0&&menuSim.noise===residual&&residual>0,'watch keeps hand noise while frozen');
-  while(menuSim.pause)menuSim.step();
+  assert(menuSim.item==='Defuser'&&menuSim.watchTime===0&&residual>0,'instant item change retains hand noise');
   menuSim.step();
   assert(menuSim.noise>0&&menuSim.noise<residual,'noise continues decaying with defuser');
   // Compare the same approach and stop time with and without the four PP7 shots.
@@ -437,13 +490,54 @@ function checks(){
   assert(shutter.vertical&&shutter.perim>0&&shutter.perim<shutter.max,'shutter setup');
   const watch=example([]);watch[0].actions=[{type:'equip',item:'PP7',seconds:2},{type:'miss'},{type:'kill',id:1,part:'head'}];
   const s=trial(false,{},compile(watch));
-  assert(s.clock-s.tick===120&&s.missed===1&&!s.actor[1].dead,'pause, miss and blocked target');
-  assert(s.watchTime===218&&s.tick>=218,'watch transitions advance mission time');
+  assert(s.missed===1&&!s.actor[1].dead,'default blocked target');
+  assert(s.watchTime===222&&s.tick>=222,'watch transitions advance mission time');
+  const forced=structuredClone(watch);
+  forced[0].actions[2].ignoreSight=true;
+  const ignored=trial(false,{},compile(forced));
+  assert(ignored.kills===1&&ignored.missed===0&&ignored.actor[1].dead&&ignored.shots===4,
+    'only the selected obstructed burst bypasses sight');
+  assert(!ignored.fire(forced[0].actions[2],1)&&ignored.kills===1,'override still rejects dead guards');
+  const noGun=new Simulation([],settings);
+  noGun.item='Defuser';
+  assert(!noGun.fire(forced[0].actions[2],1)&&!noGun.actor[1].dead,'override requires a weapon');
+  const gated=compile([{...recordRoute()[0],actions:[{...forced[0].actions[2],onSight:true,shots:1}]}]);
+  const atStop=trial(true,{},gated);
+  assert(atStop.actor[1].shot===atStop.legs[0].arrived,'ignore sight fires at the waypoint, never on departure');
   const pauses=example([]);
   pauses[0].actions=[{type:'quick'},{type:'equip',item:'Defuser',seconds:.5}];
   const quick=trial(false,{},compile(pauses));
-  assert(quick.watchTime===34+204&&quick.clock-quick.tick===30&&quick.item==='Defuser','quick pause and menu');
-  assert(transition({type:'equip'},7)===145&&trial(false,{previous:6},compile(pauses)).watchTime===34+146,'watch speed cap');
+  assert(quick.watchTime===34+202&&quick.watchCount===2&&quick.item==='Defuser','quick pause speeds next opening');
+  assert(trial(false,{previous:6},compile(pauses)).watchTime===34+146,'watch speed cap');
+  for(const [prior,total] of [222,202,188,174,162,148,146,146].entries()){
+    const plan=watchTiming({type:'equip'},prior);
+    assert(plan.total===total&&plan.enter+plan.out===total&&plan.enter>0&&plan.out>0,'watch timing '+prior);
+  }
+  const cyclePlan=example([]);
+  cyclePlan[0].actions=[{type:'equip',item:'Tracker',seconds:600},{type:'equip',item:'Defuser',seconds:1}];
+  const cycleSim=new Simulation(compile(cyclePlan),settings);
+  const counts={};
+  for(const method of ['guard','hostage']){
+    const original=cycleSim[method];
+    cycleSim[method]=function(actor){
+      counts[method+this.watchPhase]=(counts[method+this.watchPhase]||0)+1;
+      return original.call(this,actor);
+    };
+  }
+  while(!cycleSim.watchCount&&!cycleSim.done)cycleSim.step();
+  const startTick=cycleSim.tick;
+  for(let i=dt;i<=424;i+=dt){
+    cycleSim.step();
+    assert(cycleSim.tick===startTick+i,'no menu dwell in playback');
+    if(i===114)assert(cycleSim.item==='D5K','entry still active');
+    if(i===116)assert(cycleSim.item==='Tracker'&&cycleSim.watchPhase==='Watch out','select on exit');
+  }
+  for(const method of ['guard','hostage'])for(const phase of ['Watch in','Watch out'])
+    assert(counts[method+phase]>0,method+' updates during '+phase);
+  assert(cycleSim.watchTime===424&&cycleSim.item==='Defuser'&&cycleSim.finish===cycleSim.tick,'two full pauses');
+  cyclePlan[0].actions.forEach(a=>a.seconds=0);
+  const noDwell=trial(false,{},compile(cyclePlan));
+  assert(noDwell.finish===cycleSim.finish&&noDwell.rng.draws===cycleSim.rng.draws,'menu seconds never change mission or RNG');
   const isolated=new Simulation([],settings),h=isolated.actor[44];
   h.state='running';h.pad=0x91;h.path=World.escapePath(h,h.pad);h.startTravel=true;
   while(!h.escape&&isolated.tick<600){isolated.tick+=dt;isolated.hostage(h);}

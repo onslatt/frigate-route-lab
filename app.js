@@ -60,10 +60,22 @@ function notice(msg){
   $('notice').textContent=msg;clearTimeout(noticeTimer);
   noticeTimer=setTimeout(()=>$('notice').textContent='',3800);
 }
+// Preserve exact legacy settings through the two-decimal input until edited.
+let savedPace=6;
+function setPace(speed){
+  savedPace=speed;
+  $('speed').value=(speed/scale).toFixed(2);
+}
 function config(){
-  return {difficulty:$('difficulty').value,intro:$('intro').checked,...Object.fromEntries(['speed','jitter','seed','limit','previous','burst'].map(k=>{
+  return {difficulty:$('difficulty').value,intro:$('intro').checked,
+    ...($('movement').value==='physics'?{physics:true}:{}),
+    ...Object.fromEntries(['speed','jitter','seed','limit','previous','burst'].map(k=>{
     const el=$(k);
     let v=Math.min(+el.max,Math.max(+el.min,Number(el.value)));
+    if(k==='speed'){
+      if(savedPace==null||v!==Number((savedPace/scale).toFixed(2)))setPace(Math.min(12,Math.max(1,v*scale)));
+      return [k,savedPace];
+    }
     if(k==='seed'||k==='previous'||k==='burst')v=Math.floor(v);
     el.value=v;
     return [k,v];
@@ -78,6 +90,38 @@ function tab(id){
   status();
 }
 let previous=null,carry=0;
+// STAN coordinates are game coordinates multiplied by Frigate's level scale.
+const speedText=v=>(v/scale).toFixed(2)+' units/tick';
+function showSpeedUnits(){
+  const v=+$('speed').value,j=+$('jitter').value/100;
+  const physics=$('movement').value==='physics';
+  $('speed').disabled=$('jitter').disabled=$('timingNote').hidden=physics;
+  $('physicsNote').hidden=!physics;
+  $('speedUnits').textContent=physics?'Physics determines travel speed. The bonus builds after 3 seconds of sustained forward input.':
+    'Automatic travel · '+(j?(v*(1-j)).toFixed(2)+'–'+(v*(1+j)).toFixed(2):v.toFixed(2))+' units/tick.';
+}
+let replayPace;
+function stepPlayback(){
+  const b=sim.bond,x=b.x,z=b.z,travelling=b.path.length>0;
+  if(sim.done)return;
+  sim.step();
+  replayPace.current=Math.hypot(b.x-x,b.z-z)/dt;
+  if(!travelling)return;
+  replayPace.travel+=dt;
+  const d=replayPace.current*dt;
+  if(d>1e-7){replayPace.distance+=d;replayPace.moving+=dt;}
+}
+function showReplayPace(){
+  const m=sim.motion;
+  const {distance,moving,travel}=m?{distance:m.distance,moving:m.movingTicks,travel:m.travelTicks}:replayPace;
+  const total=sim.boat??sim.finish??sim.tick;
+  const rows=[['Moving',moving],['Travel',travel],['Overall',total]];
+  $('paceReadout').innerHTML=rows.map(([name,t])=>'<div><b>'+name+'</b><span>'+
+    (t?speedText(distance/t):'—')+'</span></div>').join('')+
+    '<div><b>Distance</b><span>'+Math.round(distance/scale)+' units</span></div>'+
+    (m?'<div><b>Yaw</b><span>'+Math.round(m.turnRadians*180/Math.PI)+'° · '+m.turnTicks+' ticks</span></div>'+
+      '<div><b>Forward bonus</b><span>×'+m.boost.toFixed(2)+' · '+m.boostTicks+' ticks at max</span></div>':'');
+}
 function run(on){
   previous=null;carry=0;
   playing=on;
@@ -86,6 +130,8 @@ function run(on){
 function reset(){
   run(false);
   sim=new Simulation(compiled,config());
+  replayPace={distance:0,moving:0,travel:0,current:0};
+  showSpeedUnits();
   $('seek').max=sim.cfg.limit;
   draw();status();
 }
@@ -110,9 +156,9 @@ function status(){
   const door=sim.bond.waiting;
   $('live').classList.toggle('waiting',!!door);
   $('live').textContent=(door?'Waiting · door '+(door.d.i+1):sim.finish!=null?'Route '+displayTime(sim.finish):sim.item)+
-    ' · '+sim.shots+' shots · '+sim.kills+' kills · '+sim.heard+' sound alerts · Noise '+sim.noise.toFixed(2);
+    ' · '+speedText(replayPace.current)+' · '+sim.shots+' shots · '+sim.kills+' kills · '+sim.heard+' sound alerts · Noise '+sim.noise.toFixed(2);
   $('seek').value=sim.tick/60;
-  const state=sim.done?'Ended':sim.boat!=null?'In boat':sim.pause>0?'Menu':sim.tick<sim.watchEnd?'Watch':sim.bond.state;
+  const state=sim.done?'Ended':sim.boat!=null?'In boat':sim.tick<sim.watchEnd?sim.watchPhase:sim.bond.state;
   $('tracker').innerHTML=sim.hostages.map(h=>{
     const k=label(h.id),best=replayBest?.[k];
     const time=h.escape!=null?displayTime(h.escape):h.state+(h.magic&&h.state==='running'?' *':'');
@@ -122,6 +168,7 @@ function status(){
   }).join('')+
     '<div><b class="player">'+sim.escaped+' / '+sim.required+'</b><span>'+(sim.objective?displayTime(sim.objective):state)+'</span></div>';
   if(!$('logs').hidden){
+    showReplayPace();
     $('status').textContent=sim.item+' · '+displayTime(sim.doorWait)+' waiting for doors · '+sim.contests+' blocked landings · '+sim.detours+' detours · '+sim.hits+' guard shots · '+sim.rng.draws+' draws';
     $('events').innerHTML=sim.events.slice(-200).reverse().map(e=>'<div><time>'+e.time.toFixed(2)+'</time>'+e.message+'</div>').join('');
   }
@@ -131,12 +178,23 @@ function status(){
 let preview,previewFrame;
 function previewTiming(stop,index){
   const field=$('arrival'),duration=$('duration'),info=$('legInfo'),warning=$('legWarning');
+  if(sim.motion){
+    field.disabled=duration.disabled=true;
+    field.closest('.row').style.display='none';
+  }
   if(preview?.route!==compiled||preview.cfg.seed!==sim.cfg.seed)
     preview=new Simulation(compiled,sim.cfg);
   function show(){
     const leg=preview.legs[index];
     if(!leg){
       info.textContent=preview.done||preview.finish!=null?'Stop unreachable before route end or time limit.':'Calculating departure…';
+      return;
+    }
+    if(preview.motion){
+      const elapsed=leg.arrived==null?null:leg.arrived-leg.depart;
+      info.textContent='Physics · Depart '+displayTime(leg.depart)+
+        (elapsed==null?' · Calculating arrival…':' · Arrive '+displayTime(leg.arrived)+
+          (elapsed>0?' · '+speedText(leg.distance/elapsed)+' planned distance / travel time':''));
       return;
     }
     const arrival=field.value===''?null:clamp(field.value);
@@ -147,10 +205,12 @@ function previewTiming(stop,index){
     const result=arrival=== (stop.arrival??null)?leg.arrived:null;
     if(result!=null)field.placeholder=(result/60).toFixed(2);
     info.textContent='Depart '+displayTime(leg.depart)+' · '+displayTime(Math.max(0,ticks))+' travel · '+
-      speed.toFixed(2)+' units/tick'+(result!=null?' · Arrive '+displayTime(result):'');
-    warning.className=late||speed>13.5?'danger':'caution';
+      speedText(speed)+(result!=null?' · Arrive '+displayTime(result):'');
+    const gameSpeed=speed/World.scale;
+    warning.className=late||gameSpeed>13.5?'danger':'caution';
     warning.textContent=late?'No time left after the previous actions. Using auto speed.':
-      speed>13.5?'Above full speed (13.5 units/tick).':speed>10?'Above normal speed (10 units/tick).':'';
+      gameSpeed>13.5?'Above the 13.5 units/tick reference.':
+      gameSpeed>10?'Above the 10 units/tick reference.':'';
     if(arrival!=null&&arrival>preview.cfg.limit)warning.textContent+=' Target exceeds the simulation limit.';
   }
   function advance(){
@@ -177,15 +237,15 @@ function edit(){
     names[tiles[p.t].deck]+' · '+(p.actions.map(a=>a.type==='kill'?label(a.id)+' ×'+defaultShots(a):
       a.type==='miss'?(a.mode==='approach'?'Moving':a.mode==='floor'?'Floor':'Miss')+' ×'+defaultShots(a):
       a.type==='wait'?'Wait '+a.seconds+'s':['switch','equip'].includes(a.type)?a.item:a.type).join(', ')||'Move')+
-    '</span><em>'+(p.arrival!=null?'At '+p.arrival.toFixed(2):(p.seconds||p.length/sim.cfg.speed/60).toFixed(2))+'s</em></button>').join('');
+    '</span><em>'+(sim.motion?Math.round(p.length/scale)+' units':(p.arrival!=null?'At '+p.arrival.toFixed(2):(p.seconds||p.length/sim.cfg.speed/60).toFixed(2))+'s')+'</em></button>').join('');
   $('edit').replaceChildren();
   if(!s)return;
   $('edit').innerHTML='<div class="row"><strong>Stop '+(selected+1)+'</strong><span class="flex"></span><button id="earlier" title="Move earlier">↑</button><button id="later" title="Move later">↓</button><button id="relocate">Move</button><button id="delete">Delete</button></div>'+
-    '<em>X '+Math.round(s.x)+' &nbsp; Z '+Math.round(s.z)+' &nbsp; Tile '+tiles[s.t].id.toString(16).toUpperCase()+'</em>'+
+    '<em>X '+Math.round(s.x/scale)+' &nbsp; Z '+Math.round(s.z/scale)+' &nbsp; Tile '+tiles[s.t].id.toString(16).toUpperCase()+'</em>'+
     '<div class="row"><label>Arrive at · s <input id="arrival" min="0" max="600" step=".01" type="number" placeholder="Auto" value="'+(s.arrival??'')+'"></label>'+
     '<label>Travel · s <input id="duration" min="0" max="600" step=".01" type="number" value="'+s.seconds+'"></label></div>'+
     '<div id="legInfo"></div><div id="legWarning" role="status"></div>'+
-    '<em>Clear arrival to edit travel. Zero travel uses auto speed.</em>'+
+    (sim.motion?'':'<em>Clear arrival to edit travel. Zero travel uses auto speed.</em>')+
     '<h3>Waypoint actions</h3><div id="actions"></div><div class="row"><button id="kill">+ Kill</button><button id="miss">+ Miss</button><button id="cycle">+ Cycle gun</button><button id="wait">+ Wait</button><button id="equip">+ Watch</button><button id="quick">+ Quick pause</button><button id="bug">+ Bug throw</button><button id="defuse">+ Defuse</button></div>'+
     '<p>Cycle guns directly. Use Watch for the Tracker or Defuser. Each shot makes noise. The last shot of a kill burst is lethal.</p>';
   $('duration').onchange=e=>{s.seconds=clamp(e.target.value);update();};
@@ -217,14 +277,14 @@ function edit(){
   let pauses=sim.cfg.previous+route.slice(0,selected).flatMap(r=>r.actions).filter(a=>['quick','equip'].includes(a.type)).length;
   s.actions.forEach((a,i)=>{
     const el=document.createElement('div');el.className='row action';
-    el.innerHTML='<span>'+(a.type==='kill'?'Kill '+label(a.id):({switch:'Cycle',equip:'Watch',miss:'',wait:'Wait',quick:'Quick pause · 34 ticks',bug:'Bug throw',defuse:'Defuse'})[a.type])+'</span>';
+    el.innerHTML='<span>'+(a.type==='kill'?'Kill '+label(a.id):({switch:'Cycle',equip:'Watch',miss:'',wait:'Wait',quick:'Quick pause · '+displayTime(quickTicks),bug:'Bug throw',defuse:'Defuse'})[a.type])+'</span>';
     if(a.type==='kill'){
       const target=document.createElement('select');
       target.className='victim';target.setAttribute('aria-label','Kill target');
       target.title='Clear shots from this stop at current guard positions appear first';
       for(const g of targets)target.add(new Option(label(g.id)+(g.clear?' · clear':''),g.id));
       target.value=a.id;target.onchange=()=>{a.id=+target.value;delete a.fireWide;update();};
-      if(a.fireWide){
+      if(a.fireWide&&!a.ignoreSight){
         const note=document.createElement('em');note.style.cssText='width:100%;order:1';
         note.textContent='Fires wide if the guard is out of sight.';el.append(note);
       }
@@ -257,10 +317,15 @@ function edit(){
     }
     if(a.type==='kill'){
       const field=document.createElement('label'),toggle=document.createElement('input');
-      toggle.type='checkbox';toggle.checked=!!a.onSight;
+      toggle.type='checkbox';toggle.checked=!!approachKill(a);toggle.disabled=!!a.ignoreSight;
       toggle.onchange=()=>{a.onSight=toggle.checked;update();};
       field.title='Start the burst on the way to this stop when the target becomes visible. Put this action first.';
       field.append(toggle,' Fire on approach');el.append(field);
+      const ignore=document.createElement('label'),override=document.createElement('input');
+      override.type='checkbox';override.checked=!!a.ignoreSight;override.className='ignoreSight';
+      override.onchange=()=>{if(override.checked)a.ignoreSight=true;else delete a.ignoreSight;update();};
+      ignore.title='Fire at the waypoint even if the target is obscured. Overrides Fire on approach for this kill.';
+      ignore.append(override,' Ignore line of sight');el.append(ignore);
     }
     if(a.type==='wait'){
       const n=document.createElement('input');n.type='number';n.min=0;n.step=.1;n.value=a.seconds;
@@ -268,14 +333,13 @@ function edit(){
     }
     if(a.type==='quick')pauses++;
     if(a.type==='equip'){
-      const ticks=transition(a,pauses++);
+      const {enter,out,total}=watchTiming(a,pauses++);
       const box=document.createElement('div');box.style.cssText='width:100%;order:1;color:var(--sub)';
-      box.innerHTML='In + out <input type="number" min="0" max="600" step=".01" placeholder="Auto" value="'+
-        (a.ticks==null?'':(a.ticks/60).toFixed(2))+'"> s · Menu <input type="number" min="0" max="600" step=".01" value="'+a.seconds+'"> s'+
-        '<br><em>'+(a.ticks==null?'Auto':'Custom')+' · '+(Math.ceil(ticks/dt)*dt/60).toFixed(2)+'s mission time + frozen menu</em>';
-      const [roundtrip,menu]=box.querySelectorAll('input');
+      box.innerHTML='<label>In + out <input type="number" min="0" max="600" step=".01" placeholder="Auto" value="'+
+        (a.ticks==null?'':(a.ticks/60).toFixed(2))+'"> s</label> · '+displayTime(total)+' mission time'+
+        '<br><em>Est. '+displayTime(enter)+' in · '+displayTime(out)+' out · Menu skipped</em>';
+      const roundtrip=box.querySelector('input');
       roundtrip.onchange=()=>{if(roundtrip.value==='')delete a.ticks;else a.ticks=Math.round(60*clamp(roundtrip.value));update();};
-      menu.onchange=()=>{a.seconds=clamp(menu.value);update();};
       el.append(box);
     }
     const gap=document.createElement('span');gap.className='flex';el.append(gap);
@@ -325,13 +389,19 @@ const firingColours=['#ef3934','#ff8b24','#ffe343'];
 function bondMarker(p,projectedRadius){
   // Only the on-screen dot has a minimum size. Physics uses the 30-unit radius.
   const radius=Math.max(5.5,projectedRadius);
-  const watch=sim.pause>0||sim.tick<sim.watchEnd;
+  const watch=sim.tick<sim.watchEnd;
   const firing=!watch&&sim.firingUntil>sim.tick;
   const disc=(r,fill)=>{
     ctx.beginPath();ctx.arc(p.x,p.y,r,0,2*Math.PI);ctx.fillStyle=fill;ctx.fill();
   };
   ctx.save();
   const outline=light?1.75:1.1;
+  if(sim.motion?.yaw!=null){
+    // Top-down projection has screen right along -Z and down along +X.
+    ctx.save();ctx.translate(p.x,p.y);ctx.rotate(Math.PI-sim.motion.yaw);
+    ctx.beginPath();ctx.moveTo(radius+8,0);ctx.lineTo(radius-1,-4);ctx.lineTo(radius-1,4);ctx.closePath();
+    ctx.fillStyle=bondColor;ctx.fill();ctx.lineWidth=outline;ctx.strokeStyle='#070d13';ctx.stroke();ctx.restore();
+  }
   disc(radius,'#070d13');
   disc(radius-outline,bondColor);
   if(watch||firing){
@@ -656,7 +726,7 @@ canvas.onpointermove=e=>{
     tip.textContent=hit?hit.desc:door?'Door '+(door.d.i+1)+' · prop '+door.d.index+' · pad '+door.d.pad:
       object.model.replaceAll('_',' ')+' · prop '+object.index+(object.proxy?' · estimated':'');
   }
-  $('coords').textContent=p?'X '+Math.round(p.x)+' · Z '+Math.round(p.z)+' · Room '+tiles[p.t].room:'Scroll to zoom · Zoom in to pan';
+  $('coords').textContent=p?'X '+Math.round(p.x/scale)+' · Z '+Math.round(p.z/scale)+' · Room '+tiles[p.t].room:'Scroll to zoom · Zoom in to pan';
 };
 canvas.onpointerleave=()=>$('tooltip').hidden=true;
 canvas.onpointercancel=()=>{drag=null;draw();};

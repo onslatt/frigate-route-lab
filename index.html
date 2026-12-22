@@ -44,19 +44,27 @@
 <button id="keepRoute">Save to editor</button></div>
 <p id="versionNotice" role="status" hidden></p>
 <div class="row"><strong id="count"></strong><span class="flex"></span><button id="example">All six</button><button id="clear">Clear</button></div>
+<div class="row"><label>Movement <select id="movement"><option value="timed">Route timing</option><option value="physics">Physics · fixed strafe</option></select></label></div>
+<p id="physicsNote" hidden>Experimental · Bond holds one strafe. The pointer shows his facing direction. Travel times and arrival targets are ignored. Actions and explicit waits still apply.</p>
 <label><input type="checkbox" id="intro"> T1 wounded in intro · pursues Bond</label>
 <p id="help">Click to add a stop. Drag to move it. Click a guard to target it. Shift-click under a marker.</p>
 <div id="stops"></div>
 <div id="edit"></div>
 <details><summary>Run settings</summary>
-<div class="row"><label>Speed · units/tick <input id="speed" type="number" min="1" max="12" step=".1" value="6"></label>
+<div class="row"><label>Speed · units/tick <input id="speed" type="number" min="2.23" max="26.82" step=".01" value="13.41" aria-describedby="speedUnits"></label>
 <label>Pace ± % <input id="jitter" type="number" min="0" max="40" value="0"></label>
 <label>Limit · s <input id="limit" type="number" min="10" max="600" value="120"></label></div>
 <div class="row"><label>Pauses before route <input id="previous" type="number" min="0" max="6" value="0"></label>
 <label>Shots per new kill <input id="burst" type="number" min="1" max="50" step="1" value="3"></label></div>
-<p>Enter arrival targets in mission seconds. Blank uses travel time or the speed above. Pace varies per leg. Bond is invincible.</p></details>
+<p id="speedUnits"></p>
+<p>One tick is 1/60 s. The Event log shows measured X/Z speeds. Bond is invincible.</p>
+<p id="timingNote">Enter arrival targets in mission seconds. Blank uses travel time or the speed above. Pace varies per leg.</p></details>
 </section>
-<section id="logs" hidden><div id="status"></div><div id="events"></div></section>
+<section id="logs" hidden>
+<strong>Bond’s X/Z pace</strong>
+<div id="paceReadout"></div>
+<p>Moving counts ticks with displacement. Travel includes blocked movement and doors. Overall includes actions and waits. Measurement stops at boat entry or route end.</p>
+<div id="status"></div><div id="events"></div></section>
 <section id="results" hidden>
 <h2>Escape distribution</h2><p>Mission seconds to the fourth escape on SA or fifth on 00A. Model estimates only.</p>
 <div class="row"><label>Trials <input type="number" id="runs" min="1" max="10000" value="25"></label><label>Target · s <input type="number" id="target" min="0" max="600" step=".01" value="63"></label></div>
@@ -100,14 +108,20 @@
 <p><b>Best</b> is the shortest trip after release. <b>Avg gap</b> is the mean time lost against that trip, including differences in exit choice.</p>
 <p><b>Traffic</b> estimates time blocked, lost at occupied pads or spent detouring. Guards are part of that total. Only completed escapes count.</p>
 <form method="dialog"><button class="primary">Close</button></form></dialog>
+<!-- Guide text. Edit the paragraphs inside this dialog. -->
 <dialog id="info"><h2>Route lab guide</h2>
 <p><b>Sharing</b> · Tick Use route name as link text for a clickable name in Markdown. Share replay in Results includes that trial’s seed and settings. Open a link, edit the route and choose Save to editor to keep it in this browser.</p>
 <p><b>Goal</b> · Four escapes on SA, five on 00A. Bombs and the bug are tracked separately.</p>
 <p><b>Targets</b> · 63s checks escapes by 63.00. “With wait” estimates the time if Bond waited for the remaining hostages before returning.</p>
-<p><b>Sight</b> · Lines from the selected stop to guards Bond could shoot at their current positions.</p>
+<p><b>Sight</b> · Shows clear shots from the selected stop. Tick Ignore line of sight on a kill to shoot through cover at that waypoint. This overrides Fire on approach.</p>
 <p><b>Traffic</b> · Collision circles, the first alert in each pursuit and offscreen movement. Dashed lines show the next pad. An amber × marks a hostage’s blocked landing.</p>
-<p><b>Timing</b> · Doors and watch transitions cost mission time. Time inside the menu does not. The boat timestamp freezes on return. Hostage playback continues.</p>
-<p><b>Accuracy</b> · Presets estimate the videos. Guard movement, animation timing and RNG call order can differ from the game. Results are unverified against emulator traces.</p>
+<p><b>Watch</b> · Guards and hostages keep moving while the watch opens and closes. Menu time is skipped. Auto assumes −45° lookdown. Full and quick pauses both speed up later openings, up to six.</p>
+<p><b>Finish</b> · The boat timestamp freezes on return. Hostage playback continues.</p>
+<p><b>Search strategies</b> · Selecting or reloading one restores its example seed, 12.29 units/tick, ±10% pace and a 180 s limit. Your movement selection stays active.</p>
+<p><b>Route timing</b> uses arrival targets, leg durations or automatic speed. Perfect Ace (auto) uses automatic travel for the 1:03 route. Try 10.28 units/tick to compare with the video.</p>
+<p><b>Physics · fixed strafe</b> holds forward and one strafe while travelling. It uses momentum, a sustained forward bonus and up to 3.5° of yaw per tick. Only motion along the route advances Bond. Actions hold him at the stop while momentum decays. The lab approximates aiming, guard contact and cornering. The Event log shows turn and full-boost ticks.</p>
+<p><b>Guard memory</b> · When a pursuit stops, a guard can react immediately to sight or a sound heard within the last ten seconds. Recent sight still requires line of sight.</p>
+<p><b>Accuracy</b> · The original presets estimate the videos. Guard movement, animation timing and RNG call order can differ from the game. Results are unverified against emulator traces.</p>
 <form method="dialog"><button class="primary">Close</button></form></dialog>
 <dialog id="comparison" aria-labelledby="compareTitle">
 <div class="row"><h2 id="compareTitle">Compare routes</h2><span class="flex"></span><form method="dialog"><button>Close</button></form></div>
@@ -122,5 +136,5 @@
 <p>Edit a name to distinguish routes. Comparisons clear on reload.</p>
 </dialog>
 <script src="stage.js"></script><script src="world.js"></script><script src="simulation.js"></script><script src="app.js"></script>
-<script src="statistics.js"></script><script src="runner.js"></script><script src="share.js"></script>
+<script src="statistics.js"></script><script src="strategies.js"></script><script src="runner.js"></script><script src="share.js"></script>
 </body></html>

@@ -2,7 +2,7 @@
 
 // Increment the model ID for changes that can affect seeded results.
 // The fragment version describes the encoding, independent of the model.
-const modelId='1', fragmentPrefix='#r=2.',legacyPrefix='#r=1.';
+const modelId='4', fragmentPrefix='#r=2.',legacyPrefix='#r=1.';
 const publishedSite='https://onslatt.github.io/frigate-route-lab/';
 const maxLinkData=131072, maxRouteBytes=1024*1024;
 
@@ -13,7 +13,7 @@ const templates=['','ace00','engine','fast00','aceSA','introSA'].map(key=>{
   const spec=presetsV2[key]||{name:'Custom route',difficulty:'00A',target:63};
   const route=key?recordRouteV2(key):[];
   const defaults={name:spec.name,target:spec.target,kind:'route',play:false,model:'1',
-    difficulty:spec.difficulty,intro:!!spec.intro,speed:6,jitter:0,seed:123,limit:120,previous:0,burst:3};
+    difficulty:spec.difficulty,intro:!!spec.intro,speed:6,jitter:0,seed:123,limit:120,previous:0,burst:3,physics:undefined};
   return {key,route,defaults,stops:route.map(s=>JSON.stringify(s))};
 });
 function compactPlan(data){
@@ -133,7 +133,10 @@ function packBytes([id,changes,rows]){
     const ref=Number.isInteger(pos);
     const ints=!ref&&pos.slice(0,2).every(n=>Number.isInteger(n)&&n>=-32768&&n<=32767);
     const grid=!ref&&!ints&&clickOffsets(pos,scales);
-    bytes.push(128|(ref?1:0)|(ints?2:0)|(seconds?4:0)|(actions.length?8:0)|(arrival!=null?16:0)|(grid?32:0));
+    // The original five kill fields occupy every bit of the action mask.
+    // Use the reserved row flag for an optional byte per kill in this row.
+    const sightFlags=actions.some(a=>a.type==='kill'&&a.ignoreSight);
+    bytes.push(128|(ref?1:0)|(ints?2:0)|(seconds?4:0)|(actions.length?8:0)|(arrival!=null?16:0)|(grid?32:0)|(sightFlags?64:0));
     if(ref)bytes.push(pos);
     else if(grid){
       const index=grids.indexOf(grid.scale);
@@ -152,6 +155,7 @@ function packBytes([id,changes,rows]){
       if(actions.length<255)bytes.push(actions.length);
       else{bytes.push(255);word(actions.length);}
       actions.forEach(action);
+      if(sightFlags)for(const a of actions)if(a.type==='kill')bytes.push(a.ignoreSight?1:0);
     }
     if(arrival!=null)time(arrival);
   }
@@ -186,7 +190,6 @@ function unpackBytes(bytes){
   function row(){
     const flags=byte();
     if(flags<128)return flags?flags-1:null;
-    if(flags&64)invalid();
     let pos;
     if(flags&32){
       const index=byte(),scale=index===255?real():grids[index];
@@ -198,6 +201,11 @@ function unpackBytes(bytes){
     const seconds=flags&4?time():0;
     const n=flags&8?byte():0;
     const actions=Array.from({length:n===255?word():n},action);
+    if(flags&64)for(const a of actions)if(a.type==='kill'){
+      const ignore=byte();
+      if(ignore>1)invalid();
+      if(ignore)a.ignoreSight=true;
+    }
     return [pos,seconds,actions,flags&16?time():null];
   }
   const rows=Array.from({length:count},row);
@@ -253,7 +261,7 @@ async function decodeRoute(hash){
   for(const key of ['speed','jitter','limit','previous','burst','seed']){
     if(!Object.hasOwn(data.settings,key)){
       if(data.kind==='replay')throw Error('Missing replay settings.');
-      data.settings[key]=Number($(key).defaultValue);
+      data.settings[key]=key==='speed'?6:Number($(key).defaultValue);
     }
   }
   return data;
@@ -291,7 +299,7 @@ async function refreshLink(){
   data.name=$('shareName').value.trim()||'Custom route';
   data.play=$('sharePlay').checked;
   if(!$('shareSettings').checked){
-    for(const key of ['speed','jitter','limit','previous','burst'])delete data.settings[key];
+    for(const key of ['speed','jitter','limit','previous','burst','physics'])delete data.settings[key];
   }
   if(!$('shareSeed').checked)delete data.settings.seed;
   const count=data.route.length;
