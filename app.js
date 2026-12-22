@@ -95,6 +95,7 @@ const speedText=v=>(v/scale).toFixed(2)+' units/tick';
 function showSpeedUnits(){
   const v=+$('speed').value,j=+$('jitter').value/100;
   const physics=$('movement').value==='physics';
+  $('physics').checked=physics;
   $('speed').disabled=$('jitter').disabled=$('timingNote').hidden=physics;
   $('physicsNote').hidden=!physics;
   $('speedUnits').textContent=physics?'Physics determines travel speed. The bonus builds after 3 seconds of sustained forward input.':

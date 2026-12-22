@@ -1175,15 +1175,24 @@ class Simulation {
     // AI_Return is not an AI_Yield. Recheck sight and hearing on this update.
     const stopped=g.state==='chasing';
     if(stopped)this.standDown(g);
-    else if(time<g.next)return;
-    const seen=this.sees(g);
+    const betweenChecks=!stopped&&time<g.next;
+    if(betweenChecks){
+      // Lab approximation for glancing contact. Bond can cross both collision
+      // circles between standing checks. Give a former pursuer a sight check
+      // during overlap without advancing its idle script or waking neighbours.
+      if(g.state!=='idle'||g.alertTick==null||World.dist(g,b)>=g.radius+b.radius||
+         Math.abs(floorY(g)-floorY(b))>=75||!this.visible(g,b))return;
+    }
+    const seen=this.sees(g,betweenChecks?true:undefined);
+    if(betweenChecks&&!seen)return;
     if(g.state==='idle'){
       // m_StandardGuard checks IFISeeBond before IFIHeardBondRecently.
       const sound=g.ai===2&&recentTarget(time,g.lastHeard)&&g.lastSound;
       const near=g.nearMiss;g.nearMiss=false;
       if(seen){
+        const repeat=g.alertTick!=null;
         this.markAlert(g,'seen');
-        this.log(label(g.id)+' alerted · spotted Bond');
+        this.log(label(g.id)+(repeat?' re-alerted':' alerted')+' · spotted Bond');
         if(g.ai===5)g.ai=2;
         return this.attack(g);
       }

@@ -375,6 +375,24 @@ function checks(){
   sentinel.lastSeen=92;retry.visible=()=>true;retry.guard(sentinel);
   assert(sentinel.alertCause==='seen'&&sentinel.alertTick===690&&sentinel.lastSeen===690,
     'recent visual contact bypasses range and restarts the attack');
+  for(const physics of [false,true]){
+    const pass=new Simulation([],{...settings,physics}),g=pass.actor[10],b=pass.bond;
+    pass.tick=720;
+    Object.assign(g,{t:b.t,x:b.x-40*scale,z:b.z,dx:1,dz:0,next:734});
+    pass.visible=()=>true;
+    pass.guard(g);
+    assert(g.state==='idle','close pass preserves initial standing schedule');
+    g.alertTick=20;g.lastSeen=40;
+    pass.visible=()=>false;pass.guard(g);
+    assert(g.state==='idle'&&g.lastSeen===40,'contact cannot see through an obstruction');
+    pass.visible=()=>true;g.dx=-1;pass.guard(g);
+    assert(g.state==='idle','contact behind a guard after sight memory expires');
+    g.dx=1;g.x=b.x-51*scale;pass.guard(g);
+    assert(g.state==='idle'&&g.next===734,'no early check outside contact range');
+    g.x=b.x-40*scale;pass.guard(g);
+    assert(g.alertTick===720&&g.alertCause==='seen'&&g.lastSeen===720&&g.reaction,
+      'visible close pass between standing checks restarts attack');
+  }
   assert(stage.actors.every(a=>a[4]===1),'Frigate hearing multipliers');
   assert(Math.abs(handNoise(1,'PP7',true)-(3-2/60))<1e-6,'decay before hearing');
   assert(handNoise(8,'D5K',false)>7&&handNoise(8,'D5K',true)<7,'cap only when firing');
