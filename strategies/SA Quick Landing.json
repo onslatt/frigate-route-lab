@@ -1,0 +1,147 @@
+{
+ "version": 2,
+ "preset": "",
+ "name": "SA Quick Landing",
+ "target": 56,
+ "settings": {
+  "difficulty": "SA",
+  "intro": false,
+  "physics": true,
+  "speed": 12.288462771174816,
+  "jitter": 0,
+  "seed": 556968870,
+  "limit": 180,
+  "previous": 0,
+  "burst": 3
+ },
+ "route": [
+  {
+   "x": -176,
+   "z": -114,
+   "t": 1833,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 1,
+     "shots": 1,
+     "onSight": true,
+     "part": "head"
+    },
+    {
+     "type": "equip",
+     "item": "Tracker",
+     "seconds": 0
+    }
+   ]
+  },
+  {
+   "x": -270,
+   "z": -1631,
+   "t": 399,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "bug"
+    }
+   ]
+  },
+  {
+   "x": -153,
+   "z": -1563,
+   "t": 1671,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "switch",
+     "item": "D5K"
+    },
+    {
+     "type": "kill",
+     "id": 15,
+     "shots": 1,
+     "onSight": true,
+     "part": "head"
+    }
+   ]
+  },
+  {
+   "x": 165,
+   "z": -1256,
+   "t": 1648,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 9,
+     "shots": 1,
+     "onSight": true,
+     "part": "head"
+    }
+   ]
+  },
+  {
+   "x": -269,
+   "z": -1308,
+   "t": 1299,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 20,
+     "shots": 1,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": 165,
+   "z": -2040,
+   "t": 711,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "equip",
+     "item": "Defuser",
+     "seconds": 0
+    },
+    {
+     "type": "defuse",
+     "target": "engine"
+    }
+   ]
+  },
+  {
+   "x": 140,
+   "z": -1127,
+   "t": 1440,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "wait",
+     "seconds": 1.5
+    }
+   ]
+  },
+  {
+   "x": 60,
+   "z": -68,
+   "t": 1819,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "defuse",
+     "target": "bridge"
+    }
+   ]
+  },
+  {
+   "x": -436,
+   "z": 126,
+   "t": 12,
+   "seconds": 0,
+   "actions": []
+  }
+ ]
+}

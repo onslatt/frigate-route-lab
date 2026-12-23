@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="en" data-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Frigate · Route lab</title><link rel="stylesheet" href="style.css?v=7">
+<title>Frigate · Route lab</title><link rel="stylesheet" href="style.css?v=7-library1">
 </head><body>
 <header>
   <div class="brand">
   <div>FRIGATE <small>ROUTE LAB</small></div></div>
-  <div class="presets"><label for="preset">Route preset</label><select id="preset"></select><button id="demo" title="Restore original stops and settings for this preset">Reload</button><button id="newRoute">Create Custom Route</button></div>
+  <div class="presets"><button id="browseStrategies" aria-haspopup="dialog"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M2 19V5a1 1 0 0 1 1-1h6l3 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1Z"/><path d="M2 10h20"/></svg>Strategies</button><select id="preset" aria-label="Route preset"></select><button id="demo" title="Restore original stops and settings for this preset">Reload</button><button id="newRoute">Create Custom Route</button></div>
   <label class="difficulty">Difficulty <select id="difficulty"><option>00A</option><option>SA</option></select></label>
-  <button id="load">Import</button><input type="file" id="file" accept=".json" hidden>
+  <button id="load">Import</button><input type="file" id="file" accept=".json" multiple hidden>
   <button id="save">Save route</button><button id="share" aria-haspopup="dialog">Share<span> route</span></button><button id="batch" class="primary">▥ &nbsp; Run trials</button>
 </header>
 <main>
@@ -74,6 +74,19 @@
 </section>
 </div></aside>
 </main>
+<dialog id="strategyDialog" aria-labelledby="strategyHeading">
+  <div class="row"><h2 id="strategyHeading">Strategies</h2><span class="flex"></span><form method="dialog"><button>Close</button></form></div>
+  <div class="row strategyTools"><input type="search" id="strategySearch" aria-label="Find a strategy" placeholder="Find a strategy" autofocus>
+    <select id="strategyFilter" aria-label="Difficulty and start"><option value="">All starts</option><option value="00A">00 Agent</option><option value="SA">Secret Agent</option><option value="SA intro">SA · wounded T1</option></select>
+  </div>
+  <div class="strategyImport">
+    <div class="row"><button id="addFolder">Choose folder</button><button id="addFiles">Add JSON files</button>
+      <input hidden type="file" id="localFolder" webkitdirectory multiple><input hidden type="file" id="localFiles" accept=".json" multiple></div>
+    <p>Drop or paste copied JSON files here. Local copies stay in this browser. Save any edits before opening another route.</p>
+  </div>
+  <p id="strategyStatus" role="status"></p>
+  <div id="strategyList"></div>
+</dialog>
 <dialog id="shareDialog" aria-labelledby="shareTitle">
 <div class="row"><h2 id="shareTitle">Share route</h2><span class="flex"></span><form method="dialog"><button>Close</button></form></div>
 <p id="shareSummary"></p>
@@ -119,5 +132,6 @@
 <p>Edit a name to distinguish routes. Comparisons clear on reload.</p>
 </dialog>
 <script src="stage.js"></script><script src="world.js"></script><script src="simulation.js?v=7"></script><script src="app.js?v=7"></script>
-<script src="statistics.js"></script><script src="strategies.js?v=7"></script><script src="runner.js?v=7"></script><script src="share.js?v=7"></script>
+<script src="statistics.js"></script><script src="strategies.js?v=7"></script><script src="runner.js?v=7-library1"></script><script src="share.js?v=7"></script>
+<script src="offline-routes.js"></script><script src="strategy-library.js?v=1"></script>
 </body></html>

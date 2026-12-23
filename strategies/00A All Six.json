@@ -1,0 +1,184 @@
+{
+ "version": 2,
+ "preset": "",
+ "name": "00A All Six",
+ "target": 62,
+ "settings": {
+  "difficulty": "00A",
+  "intro": false,
+  "physics": true,
+  "speed": 12.288462771174816,
+  "jitter": 0,
+  "seed": 80733329,
+  "limit": 180,
+  "previous": 0,
+  "burst": 3
+ },
+ "route": [
+  {
+   "x": -153,
+   "z": -1563,
+   "t": 1671,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 15,
+     "shots": 1,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": 234,
+   "z": -1260,
+   "t": 1627,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 9,
+     "shots": 1,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": -250,
+   "z": -1296,
+   "t": 1298,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 20,
+     "shots": 1,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": 194,
+   "z": -1091,
+   "t": 1251,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 22,
+     "shots": 1,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": -81,
+   "z": -2248,
+   "t": 811,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 28,
+     "shots": 1,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": 81,
+   "z": -2159,
+   "t": 786,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 29,
+     "shots": 1,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": 165,
+   "z": -2040,
+   "t": 711,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "equip",
+     "item": "Defuser",
+     "seconds": 0
+    },
+    {
+     "type": "defuse",
+     "target": "engine"
+    }
+   ]
+  },
+  {
+   "x": 140,
+   "z": -1127,
+   "t": 1440,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "wait",
+     "seconds": 1.5
+    }
+   ]
+  },
+  {
+   "x": 60,
+   "z": -68,
+   "t": 1819,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "defuse",
+     "target": "bridge"
+    },
+    {
+     "type": "switch",
+     "item": "D5K"
+    },
+    {
+     "type": "kill",
+     "id": 1,
+     "shots": 1,
+     "onSight": false,
+     "part": "chest"
+    },
+    {
+     "type": "equip",
+     "item": "Tracker",
+     "seconds": 0
+    }
+   ]
+  },
+  {
+   "x": -270,
+   "z": -1651,
+   "t": 399,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "bug"
+    }
+   ]
+  },
+  {
+   "x": -436,
+   "z": 126,
+   "t": 12,
+   "seconds": 0,
+   "actions": []
+  }
+ ]
+}

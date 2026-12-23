@@ -1,0 +1,13 @@
+---
+layout: null
+---
+Frigate strategies v1
+{% assign files = site.static_files | sort: "path" %}
+{% for file in files %}
+{% assign path = file.path | prepend: "/" | replace_first: "//", "/" %}
+{% assign prefix = path | slice: 0, 12 %}
+{% assign extension = file.extname | downcase %}
+{% if prefix == "/strategies/" and extension == ".json" %}
+{{ path | remove_first: "/strategies/" | jsonify }}
+{% endif %}
+{% endfor %}

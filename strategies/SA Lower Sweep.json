@@ -1,0 +1,237 @@
+{
+ "version": 2,
+ "preset": "",
+ "name": "SA Lower Sweep",
+ "target": 56,
+ "settings": {
+  "difficulty": "SA",
+  "intro": false,
+  "physics": true,
+  "speed": 12.288462771174816,
+  "jitter": 0,
+  "seed": 2881139960,
+  "limit": 180,
+  "previous": 0,
+  "burst": 3
+ },
+ "route": [
+  {
+   "x": -216,
+   "z": -142,
+   "t": 1832,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 1,
+     "shots": 1,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": -255,
+   "z": -1651,
+   "t": 398,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "equip",
+     "item": "Tracker",
+     "seconds": 0
+    },
+    {
+     "type": "bug"
+    }
+   ]
+  },
+  {
+   "x": -153,
+   "z": -1563,
+   "t": 1671,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "switch",
+     "item": "D5K"
+    },
+    {
+     "type": "kill",
+     "id": 15,
+     "shots": 1,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": 96.66666666666667,
+   "z": -1254,
+   "t": 1650,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 9,
+     "shots": 1,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": -236,
+   "z": -1275,
+   "t": 1456,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 31,
+     "shots": 1,
+     "onSight": true,
+     "part": "head"
+    }
+   ]
+  },
+  {
+   "x": -194,
+   "z": -1579,
+   "t": 937,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 19,
+     "shots": 1,
+     "onSight": true,
+     "part": "head"
+    }
+   ]
+  },
+  {
+   "x": -270,
+   "z": -1340,
+   "t": 1298,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 20,
+     "shots": 1,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": 194,
+   "z": -1091,
+   "t": 1251,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 22,
+     "shots": 2,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": 196,
+   "z": -1175,
+   "t": 1093,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 24,
+     "shots": 3,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": 186,
+   "z": -1569,
+   "t": 1078,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 23,
+     "shots": 3,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": 188,
+   "z": -1663,
+   "t": 724,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 26,
+     "shots": 3,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": 165,
+   "z": -2040,
+   "t": 711,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "equip",
+     "item": "Defuser",
+     "seconds": 0
+    },
+    {
+     "type": "defuse",
+     "target": "engine"
+    }
+   ]
+  },
+  {
+   "x": 140,
+   "z": -1127,
+   "t": 1440,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "wait",
+     "seconds": 1.5
+    }
+   ]
+  },
+  {
+   "x": 60,
+   "z": -68,
+   "t": 1819,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "defuse",
+     "target": "bridge"
+    }
+   ]
+  },
+  {
+   "x": -436,
+   "z": 126,
+   "t": 12,
+   "seconds": 0,
+   "actions": []
+  }
+ ]
+}

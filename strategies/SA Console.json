@@ -1,0 +1,154 @@
+{
+ "version": 2,
+ "preset": "",
+ "name": "SA Console",
+ "target": 56,
+ "settings": {
+  "difficulty": "SA",
+  "intro": false,
+  "physics": true,
+  "speed": 12.288462771174816,
+  "jitter": 0,
+  "seed": 3039617712,
+  "limit": 180,
+  "previous": 0,
+  "burst": 3
+ },
+ "route": [
+  {
+   "x": -153,
+   "z": -1563,
+   "t": 1671,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 15,
+     "shots": 1,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": -43,
+   "z": -1268,
+   "t": 1652,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 9,
+     "shots": 2,
+     "onSight": true,
+     "part": "head"
+    }
+   ]
+  },
+  {
+   "x": -194,
+   "z": -1579,
+   "t": 937,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 19,
+     "shots": 1,
+     "onSight": true,
+     "part": "head"
+    }
+   ]
+  },
+  {
+   "x": -235.66666666666666,
+   "z": -1338.6666666666667,
+   "t": 1289,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 20,
+     "shots": 1,
+     "onSight": true,
+     "part": "chest"
+    }
+   ]
+  },
+  {
+   "x": 165,
+   "z": -2040,
+   "t": 711,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "equip",
+     "item": "Defuser",
+     "seconds": 0
+    },
+    {
+     "type": "defuse",
+     "target": "engine"
+    }
+   ]
+  },
+  {
+   "x": 140,
+   "z": -1127,
+   "t": 1440,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "wait",
+     "seconds": 1.5
+    }
+   ]
+  },
+  {
+   "x": 60,
+   "z": -68,
+   "t": 1819,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "defuse",
+     "target": "bridge"
+    },
+    {
+     "type": "switch",
+     "item": "D5K"
+    },
+    {
+     "type": "kill",
+     "id": 1,
+     "shots": 1,
+     "onSight": false,
+     "part": "chest"
+    },
+    {
+     "type": "equip",
+     "item": "Tracker",
+     "seconds": 0
+    }
+   ]
+  },
+  {
+   "x": -270,
+   "z": -1631,
+   "t": 399,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "bug"
+    }
+   ]
+  },
+  {
+   "x": -436,
+   "z": 126,
+   "t": 12,
+   "seconds": 0,
+   "actions": []
+  }
+ ]
+}

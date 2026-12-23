@@ -18,7 +18,8 @@ function setRouteName(name=''){
   $('filename').value=name||'frigate-route';
 }
 const maxRouteStops=1000;
-function restore(data){
+const validDuration=n=>Number.isFinite(n)&&n>=0&&n<=600;
+function validateRoute(data){
   if(data.version===2&&Number.isFinite(data.settings?.speed)){
     data={...data,version:1,settings:{...data.settings,speed:data.settings.speed*scale}};
   }
@@ -35,11 +36,10 @@ function restore(data){
     const n=data.settings[key];
     if(!Number.isFinite(n)||(key==='speed'?(n<1||n>12):(n<+$(key).min||n>+$(key).max)))throw Error('Invalid '+key);
   }
-  const duration=n=>Number.isFinite(n)&&n>=0&&n<=600;
   for(const s of data.route){
     if(!Number.isFinite(s.x)||!Number.isFinite(s.z)||!Number.isInteger(s.t)||!tiles[s.t]||
-      !contains(tiles[s.t],s)||!duration(s.seconds)||!Array.isArray(s.actions))throw Error('Invalid waypoint');
-    if(s.arrival!=null&&!duration(s.arrival))throw Error('Invalid arrival time');
+      !contains(tiles[s.t],s)||!validDuration(s.seconds)||!Array.isArray(s.actions))throw Error('Invalid waypoint');
+    if(s.arrival!=null&&!validDuration(s.arrival))throw Error('Invalid arrival time');
     for(const a of s.actions){
       if(a.onSight!=null&&(a.type!=='kill'||typeof a.onSight!=='boolean'))throw Error('Invalid approach shot');
       if(a.ignoreSight!==undefined&&(a.type!=='kill'||typeof a.ignoreSight!=='boolean'))throw Error('Invalid line of sight override');
@@ -49,8 +49,8 @@ function restore(data){
       if(a.shots!=null&&(!Number.isInteger(a.shots)||a.shots<1||a.shots>maxShots))throw Error('Invalid shot count');
       if(!(a.type==='miss'||a.type==='quick'||a.type==='bug'||a.type==='defuse'&&['bridge','engine'].includes(a.target)||
         a.type==='switch'&&typeof a.item==='string'&&Object.hasOwn(sound,a.item)||
-        a.type==='wait'&&duration(a.seconds)||
-        a.type==='equip'&&duration(a.seconds)&&items.includes(a.item)&&(a.ticks==null||Number.isInteger(a.ticks)&&a.ticks>=0&&a.ticks<=36000)||
+        a.type==='wait'&&validDuration(a.seconds)||
+        a.type==='equip'&&validDuration(a.seconds)&&items.includes(a.item)&&(a.ticks==null||Number.isInteger(a.ticks)&&a.ticks>=0&&a.ticks<=36000)||
         a.type==='kill'&&Number.isInteger(a.id)&&sim.actor[a.id]&&!hostageIds.includes(a.id)&&['head','chest'].includes(a.part)))
         throw Error('Invalid action');
     }
@@ -60,12 +60,16 @@ function restore(data){
     if(a.type==='defuse'&&stop.t===gadgets[a.target].t&&dist(stop,gadgets[a.target])<.01)
       Object.assign(stop,defusePosition(a.target));
   }
+  return data;
+}
+function restore(data){
+  data=validateRoute(data);
   compile(data.route);
   setRouteName(data.name??'');
   $('preset').value=isPreset(data.preset)?data.preset:'';
   $('demo').disabled=!$('preset').value;
   $('intro').checked=data.settings.intro;
-  if(duration(data.target))setTarget(data.target);
+  if(validDuration(data.target))setTarget(data.target);
   $('movement').value=data.settings.physics?'physics':'timed';
   setPace(data.settings.speed);
   for(const k of ['jitter','seed','limit','difficulty','previous','burst'])$(k).value=data.settings[k];
@@ -84,6 +88,12 @@ $('saveForm').onsubmit=e=>{
 };
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async e=>{
+  if(!e.target.files.length)return;
+  if(e.target.files.length>1){
+    const files=Array.from(e.target.files);
+    e.target.value='';
+    return strategyLibrary.add(files);
+  }
   try{const file=e.target.files[0];restore(JSON.parse(await file.text()));$('filename').value=file.name.replace(/\.json$/i,'');tab('editor');}
   catch(err){notice('Import failed · '+err.message);}
   e.target.value='';
@@ -127,6 +137,7 @@ function loadRoute(stops,key=''){
 }
 $('preset').onchange=$('demo').onclick=()=>{
   const key=$('preset').value;
+  if(key.startsWith('folder:'))return strategyLibrary.open(key);
   if(key.startsWith('saved:'))return loadSavedRoute(key);
   if(Object.hasOwn(autoPresets,key)){
     const preset=structuredClone(autoPresets[key]);

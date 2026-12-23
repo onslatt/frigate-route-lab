@@ -229,3 +229,32 @@ dialog::backdrop{background:#020712ac}
   .presets label{position:absolute;clip-path:inset(100%)}
   #seed{width:62px}
 }
+.presets{padding-left:5px}
+#browseStrategies{display:inline-flex;align-items:center;gap:6px;font-weight:650;color:var(--mint)}
+#strategyDialog{width:min(680px,96vw);max-height:90vh;max-height:90dvh;padding:18px 22px}
+#strategyDialog[open]{display:flex;flex-direction:column}
+#strategyDialog.dragging{outline:3px solid var(--mint)}
+#strategyDialog .row:first-child,#strategyHeading{margin:0}
+#strategyHeading{font-size:21px;letter-spacing:normal;text-transform:none;color:var(--text)}
+.strategyTools input{flex:1}
+.strategyImport{background:var(--bg);padding:12px;border:1px dashed var(--edge);border-radius:8px}
+.strategyImport p,#strategyStatus{margin:6px 0 0;color:var(--sub);font-size:13px;overflow-wrap:anywhere}
+#strategyStatus:empty{display:none}
+#strategyList{overflow:auto;min-height:100px;overscroll-behavior:contain;scrollbar-gutter:stable}
+#strategyList h3{font-size:12px;color:var(--mint);letter-spacing:1px;text-transform:uppercase;margin:16px 0 4px}
+.strategyItem{display:flex;gap:8px;align-items:center;padding:11px 4px 11px 0;border-top:1px solid var(--edge)}
+.strategyInfo{flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px;color:var(--sub)}
+.strategyInfo strong{font-size:15px;color:var(--text)}
+.removeLocal{font-size:17px;line-height:1.1;color:var(--red)}
+@media(max-width:540px){
+  #strategyDialog{padding:12px}
+  .strategyItem{flex-wrap:wrap;gap:6px}
+  .strategyItem .strategyInfo{flex-basis:100%}
+  .strategyItem button:not(.removeLocal),.strategyImport button{flex:1}
+  .strategyTools select{max-width:49%}
+  #browseStrategies svg{display:none}
+}
+@media(max-height:480px){
+  #strategyDialog[open]{display:block}
+  #strategyList{overflow:visible}
+}
