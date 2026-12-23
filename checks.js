@@ -122,9 +122,32 @@ function checks(){
     tracker.motion.yaw=heading-Math.PI/2;
     for(let tick=2;tick<=26;tick+=2){
       tracker.tick=tick;tracker.player();
-      assert(tracker.gadgets.heli===(tick===26?26:undefined),'bug throw waits for helicopter bearing');
+      assert(tracker.bugThrow===(tick===26?26:undefined)&&tracker.gadgets.heli==null,'bug release waits for helicopter bearing');
     }
     assert(Math.abs(angleDiff(tracker.motion.yaw-heading))<1e-7,'bug throw points at helicopter');
+    assert(heliRoomInView(tracker.bond,heading+.8)&&Math.tan(.8)>viewSlope,'edge of helipad in view without centre');
+    assert(!heliRoomInView(tracker.bond,heading+Math.PI),'room behind player');
+    for(const turnBack of [false,true]){
+      const test=new Simulation([], {...settings,physics:true});
+      Object.assign(test.bond,pads[157]);
+      test.item='Tracker';test.motion.yaw=heading;
+      test.gadget({type:'bug'});
+      test.motion.yaw=heading+Math.PI;
+      while(test.tick<118)test.step();
+      assert(test.tracker&&test.result().bug===null&&test.bugMiss==null,'turning during flight is allowed');
+      if(turnBack)test.motion.yaw=heading;
+      test.step();
+      assert(!test.tracker&&test.result().bug===(turnBack?2:null)&&test.result().bugMiss===(turnBack?null:2),
+        'only the landing frame determines tracker success');
+      test.motion.yaw=heading;test.step();
+      assert((test.gadgets.heli!=null)===turnBack,'turning back late cannot recover a miss');
+    }
+    const hold=new Simulation([{points:[pads[176]],actions:[{type:'bug'},{type:'quick'},{type:'quick'},
+      {type:'wait',seconds:.83}]}],{...settings,physics:true});
+    Object.assign(hold.bond,pads[157]);hold.bond.path=[];hold.motion.yaw=heading;hold.item='Tracker';
+    while(!hold.done)hold.step();
+    assert(hold.gadgets.heli-hold.bugThrow===120&&hold.finish===hold.gadgets.heli&&
+      hold.watchCount===2&&hold.watchTime===68,'both quick pauses fit in the two-second hold');
     const physicsTrial=(path,speed,jitter,record)=>{
       const s=new Simulation(compile(path),{...settings,speed,jitter,physics:true},record);
       while(!s.done)s.step();
@@ -226,7 +249,8 @@ function checks(){
   }
   checkBursts(preset,row,41,9,[11,10]);
   assert(!video.actor[11].dead&&!video.actor[10].dead&&video.actor[8].dead,'return corridor sight at seed 123');
-  assert(row.engine<row.bug&&row.bug<row.bridge&&row.bridge<row.route,'video devices');
+  assert(row.engine<row.bugThrow&&row.bugThrow<row.bridge&&row.bridge<row.route,'video device order');
+  assert(row.bug===null&&row.bugMiss===row.bugThrow+2,'original video layout turns away before landing');
   assert(row.H5Shot<row.H4Shot&&row.H4Shot<row.H2Shot&&row.H2Shot<row.H3Shot&&
     row.H3Shot<row.H1Shot&&row.H6Shot===null,'video taker order');
   assert(row.heard>0&&row.doorWait>0&&row.H5FirstHit<row.H5Shot,'burst, noise and door metrics');
@@ -273,17 +297,18 @@ function checks(){
     if(key==='engine'){
       const deck=run.events.filter(e=>e.message.includes('into deck'));
       assert(deck.length===12&&deck[0].message.includes('1/9')&&deck[8].message.includes('9/9')&&
-        deck[8].time<4.5&&deck[9].time>result.bug&&deck[11].time<result.H1Shot,'engine bridge bursts');
+        deck[8].time<4.5&&deck[9].time>result.bugThrow&&deck[11].time<result.H1Shot,'engine bridge bursts');
     }
     if(key==='engine'||key==='aceSA')assert(result.H1PadRetry>0&&result.H1GuardBlock>0&&
       Math.abs(result.H1Traffic-result.H1Blocked-result.H1PadRetry-result.H1Detour)<1e-9,
       'discarded magic progress, guard delay and walking time');
     const takers=pairIds.map(id=>run.actor[id]).filter(g=>g.dead).sort((a,b)=>a.shot-b.shot);
     assert(takers.map(g=>label(g.id)[1]).join('')===order,key+' taker order');
-    assert(result.bug>0&&result.engine>0&&Math.max(result.bug,result.engine)<result.bridge&&
-      result.bridge<result.route&&(result.engine<result.bug)===(spec.difficulty==='00A'),key+' gadgets');
+    assert(result.bugThrow>0&&result.engine>0&&Math.max(result.bugThrow,result.engine)<result.bridge&&
+      result.bridge<result.route&&(result.engine<result.bugThrow)===(spec.difficulty==='00A'),key+' device order');
+    assert(result.bug===null&&Math.abs(result.bugMiss-result.bugThrow-2)<1e-8,key+' leaves room before landing');
     if(spec.intro){
-      assert(result.H1FirstHit===0&&result.H1Shot>result.bug&&result.H1Release>result.H1Shot&&
+      assert(result.H1FirstHit===0&&result.H1Shot>result.bugThrow&&result.H1Release>result.H1Shot&&
         result.H1Shot<result.H3Shot,'intro first hit and corridor kill');
       const initial=new Simulation(path,{...settings,...spec});
       assert(initial.actor[1].ai===2&&initial.hostages[0].state==='captive','intro wound keeps H1 captive');
@@ -631,9 +656,13 @@ function checks(){
     devices.item='PP7';Object.assign(devices.bond,gadgets[key]);devices.gadget(action);
     assert(devices.gadgets[key]==null,'wrong item');
     devices.item=key==='heli'?'Tracker':'Defuser';devices.tick+=60;devices.gadget(action);
+    if(key==='heli'){
+      assert(devices.gadgets.heli==null&&devices.bugThrow===180,'tracker starts in flight');
+      devices.tick+=120;devices.resolveTracker();
+    }
     assert(devices.gadgets[key]===devices.tick,'gadget '+key);
   }
-  assert(devices.result().bug===3&&devices.result().bridge===1&&devices.result().engine===2,'CSV gadget times');
+  assert(devices.result().bugThrow===3&&devices.result().bug===5&&devices.result().bridge===1&&devices.result().engine===2,'CSV gadget times');
   const batch=Array.from({length:12},(_,seed)=>trial(false,{seed}).result().objective);
   assert(new Set(batch).size>1,'variation across seeds');
   return count+' checks passed. Model consistency only. No emulator comparison.';

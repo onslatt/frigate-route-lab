@@ -28,6 +28,16 @@
     },
     {
      "type": "bug"
+    },
+    {
+     "type": "quick"
+    },
+    {
+     "type": "quick"
+    },
+    {
+     "type": "wait",
+     "seconds": 0.83
     }
    ]
   },

@@ -174,6 +174,16 @@ const offlineRoutes=[
      "actions": [
       {
        "type": "bug"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "wait",
+       "seconds": 0.83
       }
      ]
     },
@@ -374,6 +384,16 @@ const offlineRoutes=[
       },
       {
        "type": "bug"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "wait",
+       "seconds": 0.83
       }
      ]
     },
@@ -546,6 +566,16 @@ const offlineRoutes=[
      "actions": [
       {
        "type": "bug"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "wait",
+       "seconds": 0.83
       }
      ]
     },
@@ -718,6 +748,16 @@ const offlineRoutes=[
      "actions": [
       {
        "type": "bug"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "wait",
+       "seconds": 0.83
       }
      ]
     },
@@ -763,6 +803,16 @@ const offlineRoutes=[
       },
       {
        "type": "bug"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "wait",
+       "seconds": 0.83
       }
      ]
     },
@@ -972,6 +1022,16 @@ const offlineRoutes=[
       },
       {
        "type": "bug"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "wait",
+       "seconds": 0.83
       }
      ]
     },
@@ -1278,6 +1338,16 @@ const offlineRoutes=[
      "actions": [
       {
        "type": "bug"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "wait",
+       "seconds": 0.83
       }
      ]
     },
@@ -1338,6 +1408,16 @@ const offlineRoutes=[
       },
       {
        "type": "bug"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "wait",
+       "seconds": 0.83
       }
      ]
     },
@@ -1578,6 +1658,16 @@ const offlineRoutes=[
      "actions": [
       {
        "type": "bug"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "wait",
+       "seconds": 0.83
       }
      ]
     },

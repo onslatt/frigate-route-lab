@@ -48,6 +48,34 @@ function clockLabel(seconds){
   return Math.floor(seconds/60)+':'+String(Math.floor(seconds)%60).padStart(2,'0');
 }
 const gadgets={heli:World.pads[59],bridge:World.pads[60],engine:World.pads[61]};
+// Estimated flight for the lab's exterior throw, in mission ticks.
+const trackerFlightTicks=120;
+const heliRoom=World.tiles[gadgets.heli.t].room;
+const heliTiles=World.tiles.filter(t=>t.room===heliRoom);
+// Horizontal projection of a 60 degree vertical field of view at 4:3.
+const viewSlope=Math.tan(Math.PI/6)*4/3;
+function heliRoomInView(b,yaw){
+  const room=World.tiles[b.t].room;
+  if(room===heliRoom)return true;
+  if(!Number.isFinite(yaw))return false;
+  // The outside landing overlooks the helipad across different floors.
+  // Elsewhere use the floor trace as a proxy for an open view of the room.
+  if(room!==44&&room!==46&&!World.trace(b,gadgets.heli))return false;
+  const dx=Math.sin(yaw),dz=Math.cos(yaw);
+  // A visible corner or an edge spanning the view counts, even if the
+  // helicopter's centre is off screen. Work in camera coordinates.
+  for(const tile of heliTiles){
+    let prevX,prevZ;
+    for(let i=0;i<=tile.v.length;i++){
+      const p=tile.v[i%tile.v.length],x=p.x-b.x,z=p.z-b.z;
+      const side=x*dz-z*dx,depth=x*dx+z*dz;
+      if(Math.abs(side)<=depth*viewSlope)return true;
+      if(i&&side*prevX<0&&depth*Math.abs(prevX)+prevZ*Math.abs(side)>0)return true;
+      prevX=side;prevZ=depth;
+    }
+  }
+  return false;
+}
 // Stand on the accessible side of the console. The bomb stays at its setup pad.
 function defusePosition(target){
   const {x,z}=target==='bridge'?{x:60,z:-68}:{x:165,z:-2040};
@@ -606,6 +634,7 @@ class Simulation {
     // An untargeted horizontal shot follows the current facing in physics mode.
     const angle=kill||down?0:this.motion?Math.PI/2-(this.motion.yaw??0):this.execution.next()/4294967296*Math.PI*2;
     const end=kill?target:down?b:{x:b.x+800*Math.cos(angle),z:b.z+800*Math.sin(angle)};
+    if(this.tracker&&!this.motion&&!down)this.tracker.yaw=bearing(b,end);
     // Keep the colour cycle continuous across overlapping muzzle flashes.
     if(!(this.firingUntil>this.tick))this.firingStart=this.tick;
     this.firingUntil=this.tick+9;
@@ -915,6 +944,27 @@ class Simulation {
     // The video throw arcs over the superstructure from the outside landing.
     return World.trace(b,gadgets.heli)||([44,46].includes(World.tiles[b.t].room)&&b.z < -1621);
   }
+  trackerVisible(){
+    const b=this.bond;
+    return heliRoomInView(b,this.motion?.yaw??this.tracker?.yaw)&&
+      !this.doors.some(d=>d.blocks(b,gadgets.heli));
+  }
+  resolveTracker(){
+    if(!this.tracker)return;
+    if(this.tick>=this.tracker.due){
+      if(this.trackerVisible()){
+        this.gadgets.heli=this.tick;
+        this.log('Bug landed · helicopter room in view');
+      }else{
+        this.bugMiss=this.tick;
+        this.log('Bug missed · helicopter room out of view at landing');
+      }
+    }else if(this.boat!=null||this.tick>=this.cfg.limit*60){
+      this.bugMiss=this.tick;
+      this.log('Bug missed · mission ended before landing');
+    }else return;
+    this.tracker=null;
+  }
   gadget(act){
     const bug=act.type==='bug',b=this.bond;
     const key=bug?'heli':act.target,goal=gadgets[key],item=bug?'Tracker':'Defuser';
@@ -923,10 +973,18 @@ class Simulation {
     let reason='';
     if(this.item!==item)reason='equip '+item;
     else if(this.gadgets[key]!=null)reason='already marked';
+    else if(bug&&this.tracker)reason='already in flight';
     else if(!bug&&(range>=200*scale||Math.abs(propY(b)-goal.padY)>=200*scale))reason='out of reach';
     else if(bug&&!this.canThrow())reason='throw from outside';
     else if(!bug&&(!World.trace(b,goal)||this.doors.some(d=>d.blocks(b,goal))))reason='obstructed';
     if(reason){this.log(name+' skipped · '+reason);return;}
+    if(bug){
+      this.bugThrow=this.tick;
+      this.tracker={due:this.tick+trackerFlightTicks,yaw:bearing(b,goal)};
+      this.log('Bug thrown · landing in '+trackerFlightTicks/60+' s');
+      if(this.record)this.lines.push({a:{...b},b:goal,kind:'gadget',until:this.tracker.due});
+      return;
+    }
     this.gadgets[key]=this.tick;
     this.log(name+' marked');
     if(this.record)this.lines.push({a:{...b},b:goal,kind:'gadget',until:this.tick+45});
@@ -938,7 +996,7 @@ class Simulation {
   }
   aimTarget(act,item){
     if(this.bond.path.length&&!approachKill(act))return;
-    if(act?.type==='bug'&&item==='Tracker'&&this.gadgets.heli==null&&this.canThrow())return gadgets.heli;
+    if(act?.type==='bug'&&item==='Tracker'&&!this.tracker&&this.gadgets.heli==null&&this.canThrow())return gadgets.heli;
     if(sound[item])return this.shotTarget(act);
   }
   advanceMotion(){
@@ -975,7 +1033,12 @@ class Simulation {
     if(!stop)return;
     if(this.tick<this.holdUntil)return;
     if(this.motion)this.advanceMotion();
-    else if(b.path.length)this.move(b,this.speed);
+    else if(b.path.length){
+      const x=b.x,z=b.z;
+      this.move(b,this.speed);
+      // Route timing has no turning model. Infer facing from displacement.
+      if(this.tracker&&(x!==b.x||z!==b.z))this.tracker.yaw=Math.atan2(b.x-x,b.z-z);
+    }
     const room=World.tiles[b.t].room;
     if(room!==boatRoom&&room!==rampRoom)this.leftBoat=true;
     if(this.leftBoat&&room===boatRoom){
@@ -1342,13 +1405,14 @@ class Simulation {
     for(const d of this.doors)d.update(this.tick,this.bodies);
     const shots=this.shots;
     this.player();
+    if(this.tracker)this.resolveTracker();
     if(this.shots===shots)this.noise=handNoise(this.noise,this.item,false);
     for(const a of this.people)if(a.ai!==1026)this.guard(a);
     // US CHRLV_SEEN_RECENT_CHECK. chrGoToBond consults the previous count.
     this.recentObservers=0;
     for(const g of this.people)if(g.state!=='removed'&&g.lastSeen>0&&this.tick-g.lastSeen<120)this.recentObservers++;
     for(const h of this.hostages)this.hostage(h);
-    this.done=this.tick>=this.cfg.limit*60||(this.finish!=null&&this.hostages.every(h=>
+    this.done=this.tick>=this.cfg.limit*60||(this.finish!=null&&!this.tracker&&this.hostages.every(h=>
       h.escape!=null||h.dead||h.state==='captive'&&!this.actor[h.partner].dead&&this.actor[h.partner].state==='aiming'));
   }
   result(){
@@ -1357,7 +1421,8 @@ class Simulation {
       limit:this.cfg.limit,objective:sec(this.objective),route:sec(this.finish),boat:sec(this.boat),watch:0,
       hostageWait:this.finish==null||this.objective==null?null:sec(Math.max(0,this.objective-this.finish)),
       watchTransitions:sec(this.watchTime),priorPauses:this.cfg.previous||0,contests:this.contests,detours:this.detours,
-      bug:sec(this.gadgets.heli),bridge:sec(this.gadgets.bridge),engine:sec(this.gadgets.engine),
+      bugThrow:sec(this.bugThrow),bug:sec(this.gadgets.heli),bugMiss:sec(this.bugMiss),
+      bridge:sec(this.gadgets.bridge),engine:sec(this.gadgets.engine),
       elapsed:sec(this.tick),skipped:this.missed,guardShots:this.hits,draws:this.rng.draws,
       doorWait:sec(this.doorWait),shots:this.shots,kills:this.kills,heard:this.heard,witnessAlerts:this.witnessAlerts,intro:!!this.cfg.intro};
     if(this.motion){

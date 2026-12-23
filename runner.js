@@ -219,9 +219,14 @@ function report(){
   const met=a.filter(x=>x<=target).length;
   const byFinish=rows.filter(r=>r.route!=null&&r.objective!=null&&r.objective<=r.route).length;
   const finishLabel=rows.some(r=>r.boat!=null)?'boat return':'route end';
+  const landed=rows.filter(r=>r.bug!=null&&r.bug<=(r.boat??Infinity)).length;
+  const complete=rows.filter(r=>r.boat!=null&&[r.bug,r.bridge,r.engine,r.objective].every(t=>t!=null&&t<=r.boat));
   const skipped=rows.filter(r=>r.skipped>0).length;
   const best=rows.find(r=>min!=null&&r.objective===min);
   $('summary').innerHTML='<b class="player">'+n+' / '+rows.length+' reached '+rows[0].difficulty+' threshold</b>'+
+    '<div>'+landed+' / '+rows.length+' tracker landings</div>'+
+    '<div>'+complete.length+' / '+rows.length+' full missions by boat return</div>'+
+    (Number.isInteger(target)?'<div>'+complete.filter(r=>r.boat<target+1).length+' / '+rows.length+' full missions at '+clockLabel(target)+' or faster</div>':'')+
     '<div>'+met+' / '+rows.length+' by '+target+'s ('+percent(met/rows.length)+')</div>'+
     '<div>'+byFinish+' / '+rows.length+' by '+finishLabel+' ('+percent(byFinish/rows.length)+')</div>'+
     (Number.isInteger(target)?'<div title="Both before '+(target+1)+' seconds. Excludes gadget checks.">'+
@@ -296,7 +301,7 @@ $('start').onclick=async()=>{
   };
   $('batchState').textContent='Simulating 0 / '+n;
   if(location.protocol!=='file:'&&window.Worker){
-    worker=new Worker('worker.js?v=7');
+    worker=new Worker('worker.js?v=8');
     worker.onmessage=e=>receive(e.data);
     worker.onerror=()=>finishBatch('Worker failed');
     worker.postMessage({n,snapshot});return;

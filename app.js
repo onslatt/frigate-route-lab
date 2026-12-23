@@ -156,7 +156,9 @@ function status(){
   if(sim.boat!=null)$('boat').textContent='Back in Boat at '+clockLabel(sim.boat/60);
   const door=sim.bond.waiting;
   $('live').classList.toggle('waiting',!!door);
-  $('live').textContent=(door?'Waiting · door '+(door.d.i+1):sim.finish!=null?'Route '+displayTime(sim.finish):sim.item)+
+  const trackerText=sim.tracker?'Bug '+displayTime(sim.tracker.due-sim.tick)+' · '+(sim.trackerVisible()?'room in view':'room out of view'):
+    sim.gadgets.heli!=null?'Bug landed':sim.bugMiss!=null?'Bug missed':'';
+  $('live').textContent=(trackerText?trackerText+' · ':'')+(door?'Waiting · door '+(door.d.i+1):sim.finish!=null?'Route '+displayTime(sim.finish):sim.item)+
     ' · '+speedText(replayPace.current)+' · '+sim.shots+' shots · '+sim.kills+' kills · '+sim.heard+' sound alerts · Noise '+sim.noise.toFixed(2);
   $('seek').value=sim.tick/60;
   const state=sim.done?'Ended':sim.boat!=null?'In boat':sim.tick<sim.watchEnd?sim.watchPhase:sim.bond.state;
@@ -328,7 +330,7 @@ function edit(){
       ignore.append(override,' Ignore line of sight');el.append(ignore);
     }
     if(a.type==='wait'){
-      const n=document.createElement('input');n.type='number';n.min=0;n.step=.1;n.value=a.seconds;
+      const n=document.createElement('input');n.type='number';n.min=0;n.step=.01;n.value=a.seconds;
       n.onchange=()=>{a.seconds=clamp(n.value);update();};el.append(n,'s');
     }
     if(a.type==='quick')pauses++;
@@ -565,7 +567,7 @@ function draw(){
         ctx.beginPath();ctx.ellipse(0,0,.78,.3,0,0,2*Math.PI);ctx.fill();
         ctx.beginPath();ctx.arc(0,0,.94,0,2*Math.PI);ctx.lineWidth=.04;ctx.stroke();
         ctx.strokeStyle='#8b6ba7';ctx.beginPath();ctx.moveTo(-.3,-.88);ctx.lineTo(.3,.88);ctx.stroke();ctx.restore();
-        title({x:q.x,y:q.y-size-9},'HELI',color,10);
+        title({x:q.x,y:q.y-size-9},sim.tracker?'IN FLIGHT':sim.gadgets.heli!=null?'BUG LANDED':sim.bugMiss!=null?'BUG MISSED':'HELI',color,10);
       }else{
         occupied.push(q,{x:q.x+16,y:q.y});
         ctx.fillStyle=color;ctx.fillRect(q.x-5,q.y-5,10,10);
