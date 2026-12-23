@@ -1,5 +1,13 @@
 'use strict';
-// Local search finalists. Keep separate from the immutable video templates in share.js.
+function controlLabel(name,intro){
+  return intro&&!name.includes('(2.3)')?name.slice(0,94).trimEnd()+' (2.3)':name;
+}
+// Two quick pauses run during flight. The first starts one update after release.
+function trackerHold(){
+  const seconds=Number(((trackerFlightTicks-dt-2*quickTicks)/60).toFixed(2));
+  return [{type:'quick'},{type:'quick'},{type:'wait',seconds}];
+}
+// Keep the original URL keys working. The menu uses the merged Strat Ideas catalog.
 // All legs use automatic speed. Go straight to the boat after the last objective.
 const searchStrategies=(()=>{
   const stop=(point,...actions)=>{
@@ -10,7 +18,7 @@ const searchStrategies=(()=>{
   const equip=item=>({type:'equip',item,seconds:0});
   const wait=seconds=>({type:'wait',seconds});
   const gun=()=>({type:'switch',item:'D5K'});
-  const tracker=(...after)=>stop(157,equip('Tracker'),{type:'bug'},...after);
+  const tracker=(...after)=>stop(157,equip('Tracker'),{type:'bug'},...trackerHold(),...after);
   const engine=(...before)=>stop(defusePosition('engine'),...before,{type:'defuse',target:'engine'});
   const bridge=()=>stop(defusePosition('bridge'),{type:'defuse',target:'bridge'});
   const pipe=()=>stop(World.pipeCentre,wait(1.5));
@@ -43,7 +51,7 @@ const searchStrategies=(()=>{
   }
   function strategy(id,target,seed,route){
     const difficulty=id.startsWith('00-')?'00A':'SA';
-    return [id,{version:1,preset:id,name:id.replaceAll('-',' '),target,route,
+    return [id,{version:1,preset:id,name:controlLabel(id.replaceAll('-',' '),id.startsWith('SA-Intro-')),target,route,
       settings:{difficulty,intro:id.startsWith('SA-Intro-'),seed,limit:180,speed:5.5,jitter:10,previous:0,burst:3}}];
   }
   return Object.fromEntries([

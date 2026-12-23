@@ -4,11 +4,11 @@ const strategyLibrary=(()=>{
   const panel=$('strategyDialog'),list=$('strategyList'),preset=$('preset');
   const storageKey='frigate.strategyFolder.v1.'+location.pathname.replace(/index\.html$/,'');
   const site=new Map(),local=new Map();
-  const groups=[['local','My strategies',local],['site','Published strategies',site]];
+  const groups=[['local','My strategies',local],['site','Strat Ideas',site]];
   const starts=['00A','00A intro','SA','SA intro'];
   const start=data=>data.settings.difficulty+(data.settings.intro?' intro':'');
   const order=(a,b)=>starts.indexOf(start(a[1]))-starts.indexOf(start(b[1]))||a[0].localeCompare(b[0],undefined,{numeric:true});
-  let siteStatus='Reading published strategies…',localStatus='',storageStatus='';
+  let siteStatus='Loading Strat Ideas…',localStatus='',storageStatus='';
   function status(){
     $('strategyStatus').textContent=[localStatus,storageStatus,siteStatus].filter(Boolean).join(' ');
   }
@@ -21,7 +21,31 @@ const strategyLibrary=(()=>{
   function entry(path,raw){
     if(!raw||!Array.isArray(raw.route)||!raw.route.length)throw Error('No route stops');
     const name=raw.name?.trim()||path.split('/').pop().replace(/\.json$/i,'').slice(0,100);
-    return validateRoute({...raw,name,preset:''});
+    const data=validateRoute({...raw,name,preset:''});
+    data.name=controlLabel(name,data.settings.intro);
+    return data;
+  }
+  function missionOrder(data){
+    const events=[];
+    for(const stop of data.route)for(const action of stop.actions){
+      if(action.type==='kill'&&pairIds.includes(action.id))events.push(label(action.id));
+      if(action.type==='defuse')events.push(action.target);
+      if(action.type==='bug')events.push('tracker');
+    }
+    return events.length?[start(data),...events].join('/'):null;
+  }
+  function prepareIdea(data){
+    // Standardize the flight hold on public copies only. Private imports retain
+    // their exact action lists so the editor can also test missed throws.
+    for(const {actions} of data.route){
+      for(let i=0;i<actions.length;i++){
+        if(actions[i].type!=='bug')continue;
+        let next=i+1;
+        while(['wait','quick'].includes(actions[next]?.type))next++;
+        actions.splice(i+1,next-i-1,...trackerHold());
+      }
+    }
+    return data;
   }
   function persist(){
     try{
@@ -95,10 +119,11 @@ const strategyLibrary=(()=>{
       const group=document.createElement('optgroup');
       group.label=title;group.dataset.strategies=scope;
       for(const [path,d] of [...collection].sort(order)){
-        const label=path.replace(/\.json$/i,'');
-        group.append(new Option(start(d)+' · '+label,'folder:'+scope+'/'+path));
+        const label=scope==='site'?d.name:controlLabel(path.replace(/\.json$/i,''),d.settings.intro);
+        const title=label.replace(/^(00A|SA) /,'');
+        group.append(new Option(start(d)+' · '+title,'folder:'+scope+'/'+path));
       }
-      preset.insertBefore(group,searchGroup);
+      preset.insertBefore(group,benchmarkGroup);
     }
     preset.value=selected;
     render();
@@ -156,8 +181,17 @@ const strategyLibrary=(()=>{
       }catch{siteStatus='Using the bundled strategies. Automatic updates need the GitHub Pages Jekyll build.';}
     }else siteStatus='';
     let invalid=0;
-    for(const [path,data] of entries){
-      try{site.set(path,entry(path,data));}catch{invalid++;}
+    // Keep the curated version even when old files remain on the host.
+    // Sort before grouping so network completion order never decides a tie.
+    const curated=new Set(offlineRoutes.map(([path])=>path)),seen=new Set();
+    const sorted=entries.slice().sort(([a],[b])=>Number(curated.has(b))-Number(curated.has(a))||a.localeCompare(b));
+    for(const [path,raw] of sorted){
+      try{
+        const data=entry(path,structuredClone(raw)),key=missionOrder(data);
+        if(key&&seen.has(key))continue;
+        site.set(path,prepareIdea(data));
+        if(key)seen.add(key);
+      }catch{invalid++;}
     }
     if(invalid)siteStatus+=' Skipped '+invalid+' invalid published route(s).';
     refresh();

@@ -46,7 +46,7 @@ syncColour();
 $('bondPalette').onclick=()=>$('colours').showModal();
 picker.onchange=()=>{picker.oninput();$('colours').close();};
 
-let route=recordRoute(),selected=0,compiled,sim,playing=false,moving=false,deck=-1,zoom=1,pan={x:0,y:0};
+let route=recordRoute(),selected=-1,compiled,sim,playing=false,moving=false,deck=-1,zoom=1,pan={x:0,y:0};
 let rows=[],snapshot,worker,replayBest,cancelled=false,busy=false;
 let width,height,views=[],hits=[],noticeTimer;
 // Retain recent click scales for lossless link compression across deck/zoom changes.
@@ -236,7 +236,7 @@ function edit(){
   cancelAnimationFrame(previewFrame);
   const s=route[selected];
   $('count').textContent=route.length+' waypoints';
-  $('stops').innerHTML=compiled.map((p,i)=>'<button class="stop '+(i===selected?'on':'')+'" data-i="'+i+'"><b>'+(i+1)+'</b><span>'+
+  $('stops').innerHTML=compiled.map((p,i)=>'<button class="stop '+(i===selected?'on':'')+'" aria-pressed="'+(i===selected)+'" data-i="'+i+'"><b>'+(i+1)+'</b><span>'+
     names[tiles[p.t].deck]+' · '+(p.actions.map(a=>a.type==='kill'?label(a.id)+' ×'+defaultShots(a):
       a.type==='miss'?(a.mode==='approach'?'Moving':a.mode==='floor'?'Floor':'Miss')+' ×'+defaultShots(a):
       a.type==='wait'?'Wait '+a.seconds+'s':['switch','equip'].includes(a.type)?a.item:a.type).join(', ')||'Move')+
@@ -260,7 +260,7 @@ function edit(){
     };
   }
   $('relocate').onclick=()=>{moving=!moving;$('relocate').textContent=moving?'Cancel move':'Move';if(moving)notice('Choose a new floor position for this stop');};
-  $('delete').onclick=()=>{route.splice(selected,1);selected=Math.min(selected,route.length-1);update();};
+  $('delete').onclick=()=>{route.splice(selected,1);selected=-1;update();};
   const targets=sim.people.filter(g=>g.ai!==1026).map(g=>({
     id:g.id,clear:!g.dead&&sim.visible(s,g),distance:dist(s,g)
   })).sort((a,b)=>b.clear-a.clear||a.distance-b.distance);
@@ -371,7 +371,16 @@ function select(i){
   edit();tab('editor');
   document.querySelector('.stop.on')?.scrollIntoView({block:'nearest'});
 }
-$('stops').onclick=e=>{const b=e.target.closest('button');if(b)select(+b.dataset.i);};
+$('stops').onclick=e=>{
+  const b=e.target.closest('.stop');
+  if(!b)return;
+  const i=+b.dataset.i;
+  if(i===selected){
+    selected=-1;moving=false;
+    edit();draw();
+  }else select(i);
+  $('stops').children[i]?.focus({preventScroll:true});
+};
 function setDeck(d,keepView=false){
   deck=d;
   if(!keepView){zoom=1;pan={x:0,y:0};}

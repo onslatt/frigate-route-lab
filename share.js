@@ -286,7 +286,7 @@ function openShare(source,replay=false){
   if(source.route.length>maxRouteStops){notice('Routes can have up to '+maxRouteStops+' waypoints.');return;}
   shareSource={...source,kind:replay?'replay':'route',model:modelId};
   $('shareTitle').textContent=replay?'Share replay':'Share route';
-  $('shareName').value=source.name||presets[source.preset]?.name||'Custom route';
+  $('shareName').value=controlLabel(source.name||presets[source.preset]?.name||'Custom route',source.settings.intro);
   for(const id of ['shareSettings','shareSeed']){
     $(id).checked=true;$(id).disabled=replay;
   }
@@ -346,7 +346,11 @@ function listSaved(){
   library.replaceChildren();
   try{
     const names=Object.keys(localStorage).filter(k=>k.startsWith(savedPrefix)).map(k=>k.slice(savedPrefix.length)).sort();
-    for(const name of names)library.append(new Option(name,'saved:'+name));
+    for(const name of names){
+      let intro=false;
+      try{intro=JSON.parse(localStorage.getItem(savedPrefix+name))?.settings?.intro;}catch{}
+      library.append(new Option(controlLabel(name,intro),'saved:'+name));
+    }
   }catch{} // JSON downloads remain available without browser storage.
   library.hidden=!library.children.length;
 }

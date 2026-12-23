@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Frigate · Route lab</title><link rel="stylesheet" href="style.css?v=7-library1">
+<title>Frigate · Route lab</title><link rel="stylesheet" href="style.css?v=8-ideas">
 </head><body>
 <header>
   <div class="brand">
@@ -17,9 +17,14 @@
 <div id="decks" class="group"></div><span class="flex"></span>
 <label title="Centre on Bond at a steady zoom across decks"><input id="follow" type="checkbox"> Follow Bond</label>
 <label title="Use a dark map and controls"><input id="dark" type="checkbox"> Dark mode</label>
-<label><input id="tiles" type="checkbox"> Tiles</label>
-<label title="Show clear shots from the selected stop to guards at their current positions"><input id="vision" type="checkbox"> Sight</label>
-<label title="Show collision circles, offscreen paths, blocked pads and first alerts"><input id="traffic" type="checkbox" checked> Traffic</label>
+<details id="viewOptions">
+  <summary>View Options</summary>
+  <div>
+    <label><input id="tiles" type="checkbox"> Tiles</label>
+    <label title="Show clear shots from the selected stop to guards at their current positions"><input id="vision" type="checkbox"> Line of Sight</label>
+    <label title="Show collision circles, offscreen paths, blocked pads and first alerts"><input id="traffic" type="checkbox" checked> Collisions Shown</label>
+  </div>
+</details>
 <button id="fit" title="Reset zoom and pan">Fit</button>
 </div>
 <div class="view"><canvas id="map" aria-label="Interactive Frigate floor plans"></canvas>
@@ -45,8 +50,8 @@
 <div class="row"><strong id="count"></strong><span class="flex"></span><button id="example">All six</button><button id="clear">Clear</button></div>
 <div class="row"><label>Movement <select id="movement"><option value="timed">Route timing</option><option value="physics">Realistic physics</option></select></label></div>
 <p id="physicsNote" hidden>Experimental · The pointer shows where Bond faces. He turns to shoot or throw the bug and can switch strafe on bends over 90°. Travel times and arrival targets are ignored. Actions and explicit waits still apply.</p>
-<label><input type="checkbox" id="intro"> T1 wounded in intro · pursues Bond</label>
-<p id="help">Click to add a stop. Drag to move it. Click a guard to target it. Shift-click under a marker.</p>
+<label><input type="checkbox" id="intro"> T1 wounded in intro (2.3) · pursues Bond</label>
+<p id="help">Click to add a stop. Drag to move it. Select a stop twice to clear the highlight. Click a guard to target it. Shift-click under a marker.</p>
 <div id="stops"></div>
 <div id="edit"></div>
 <details><summary>Run settings</summary>
@@ -77,7 +82,7 @@
 <dialog id="strategyDialog" aria-labelledby="strategyHeading">
   <div class="row"><h2 id="strategyHeading">Strategies</h2><span class="flex"></span><form method="dialog"><button>Close</button></form></div>
   <div class="row strategyTools"><input type="search" id="strategySearch" aria-label="Find a strategy" placeholder="Find a strategy" autofocus>
-    <select id="strategyFilter" aria-label="Difficulty and start"><option value="">All starts</option><option value="00A">00 Agent</option><option value="SA">Secret Agent</option><option value="SA intro">SA · wounded T1</option></select>
+    <select id="strategyFilter" aria-label="Difficulty and start"><option value="">All starts</option><option value="00A">00 Agent</option><option value="SA">Secret Agent</option><option value="SA intro">SA · intro (2.3)</option></select>
   </div>
   <div class="strategyImport">
     <div class="row"><button id="addFolder">Choose folder</button><button id="addFiles">Add JSON files</button>
@@ -131,7 +136,7 @@
 <p id="compareNote"></p><div id="pinned"></div>
 <p>Edit a name to distinguish routes. Comparisons clear on reload.</p>
 </dialog>
-<script src="stage.js"></script><script src="world.js"></script><script src="simulation.js?v=8"></script><script src="app.js?v=8"></script>
-<script src="statistics.js"></script><script src="strategies.js?v=7"></script><script src="runner.js?v=8"></script><script src="share.js?v=8"></script>
-<script src="offline-routes.js?v=8"></script><script src="strategy-library.js?v=1"></script>
+<script src="stage.js"></script><script src="world.js"></script><script src="simulation.js?v=8-ideas"></script><script src="app.js?v=8-ideas"></script>
+<script src="statistics.js"></script><script src="strategies.js?v=8-ideas"></script><script src="runner.js?v=8-ideas"></script><script src="share.js?v=8-ideas"></script>
+<script src="offline-routes.js?v=8-ideas"></script><script src="strategy-library.js?v=8-ideas"></script>
 </body></html>

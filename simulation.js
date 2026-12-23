@@ -220,7 +220,7 @@ const presetsV2={
   aceSA:{name:'SA · 0:57 · Perfect Ace',difficulty:'SA',target:57},
   introSA:{name:'SA 0:54 2.3 Strategy',difficulty:'SA',target:54,intro:true}
 };
-const presets=presetsV2;
+const presets={...presetsV2,introSA:{...presetsV2.introSA,name:'SA · 0:54 · Intro (2.3)'}};
 function recordRoute(key='ace00'){return recordRouteV2(key);}
 function recordRouteV2(key){
   const kill=(id,shots)=>({type:'kill',id,shots,part:'chest',

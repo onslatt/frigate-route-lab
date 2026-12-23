@@ -408,188 +408,6 @@ const offlineRoutes=[
   }
  ],
  [
-  "00A Hold Sprint.json",
-  {
-   "version": 2,
-   "preset": "",
-   "name": "00A Hold Sprint",
-   "target": 62,
-   "settings": {
-    "difficulty": "00A",
-    "intro": false,
-    "physics": true,
-    "speed": 12.288462771174816,
-    "jitter": 0,
-    "seed": 462619190,
-    "limit": 180,
-    "previous": 0,
-    "burst": 3
-   },
-   "route": [
-    {
-     "x": -153,
-     "z": -1563,
-     "t": 1671,
-     "seconds": 0,
-     "actions": [
-      {
-       "type": "kill",
-       "id": 15,
-       "shots": 1,
-       "onSight": true,
-       "part": "chest"
-      }
-     ]
-    },
-    {
-     "x": -43,
-     "z": -1268,
-     "t": 1652,
-     "seconds": 0,
-     "actions": [
-      {
-       "type": "kill",
-       "id": 9,
-       "shots": 2,
-       "onSight": true,
-       "part": "head"
-      }
-     ]
-    },
-    {
-     "x": -194,
-     "z": -1579,
-     "t": 937,
-     "seconds": 0,
-     "actions": [
-      {
-       "type": "kill",
-       "id": 19,
-       "shots": 1,
-       "onSight": true,
-       "part": "head"
-      }
-     ]
-    },
-    {
-     "x": -235.66666666666666,
-     "z": -1338.6666666666667,
-     "t": 1289,
-     "seconds": 0,
-     "actions": [
-      {
-       "type": "kill",
-       "id": 20,
-       "shots": 1,
-       "onSight": true,
-       "part": "chest"
-      }
-     ]
-    },
-    {
-     "x": -81,
-     "z": -2248,
-     "t": 811,
-     "seconds": 0,
-     "actions": [
-      {
-       "type": "kill",
-       "id": 28,
-       "shots": 1,
-       "onSight": true,
-       "part": "chest"
-      }
-     ]
-    },
-    {
-     "x": 165,
-     "z": -2040,
-     "t": 711,
-     "seconds": 0,
-     "actions": [
-      {
-       "type": "equip",
-       "item": "Defuser",
-       "seconds": 0
-      },
-      {
-       "type": "defuse",
-       "target": "engine"
-      }
-     ]
-    },
-    {
-     "x": 140,
-     "z": -1127,
-     "t": 1440,
-     "seconds": 0,
-     "actions": [
-      {
-       "type": "wait",
-       "seconds": 1.5
-      }
-     ]
-    },
-    {
-     "x": 60,
-     "z": -68,
-     "t": 1819,
-     "seconds": 0,
-     "actions": [
-      {
-       "type": "defuse",
-       "target": "bridge"
-      },
-      {
-       "type": "switch",
-       "item": "D5K"
-      },
-      {
-       "type": "kill",
-       "id": 1,
-       "shots": 1,
-       "onSight": false,
-       "part": "chest"
-      },
-      {
-       "type": "equip",
-       "item": "Tracker",
-       "seconds": 0
-      }
-     ]
-    },
-    {
-     "x": -255,
-     "z": -1651,
-     "t": 398,
-     "seconds": 0,
-     "actions": [
-      {
-       "type": "bug"
-      },
-      {
-       "type": "quick"
-      },
-      {
-       "type": "quick"
-      },
-      {
-       "type": "wait",
-       "seconds": 0.83
-      }
-     ]
-    },
-    {
-     "x": -436,
-     "z": 126,
-     "t": 12,
-     "seconds": 0,
-     "actions": []
-    }
-   ]
-  }
- ],
- [
   "00A Skip T4.json",
   {
    "version": 2,
@@ -772,155 +590,85 @@ const offlineRoutes=[
   }
  ],
  [
-  "Intro Hold.json",
+  "00A Upper Pairs.json",
   {
    "version": 2,
    "preset": "",
-   "name": "Intro Hold",
-   "target": 56,
-   "settings": {
-    "difficulty": "SA",
-    "intro": true,
-    "physics": true,
-    "speed": 12.288462771174816,
-    "jitter": 0,
-    "seed": 3002056922,
-    "limit": 180,
-    "previous": 0,
-    "burst": 3
-   },
+   "name": "00A Upper Pairs",
+   "target": 60,
    "route": [
     {
-     "x": -270,
-     "z": -1651,
-     "t": 399,
+     "x": -176,
+     "z": -114,
+     "t": 1833,
      "seconds": 0,
      "actions": [
-      {
-       "type": "equip",
-       "item": "Tracker",
-       "seconds": 0
-      },
-      {
-       "type": "bug"
-      },
-      {
-       "type": "quick"
-      },
-      {
-       "type": "quick"
-      },
-      {
-       "type": "wait",
-       "seconds": 0.83
-      }
-     ]
-    },
-    {
-     "x": -248,
-     "z": -1577,
-     "t": 1681,
-     "seconds": 0,
-     "actions": [
-      {
-       "type": "switch",
-       "item": "D5K"
-      },
-      {
-       "type": "kill",
-       "id": 2,
-       "shots": 1,
-       "onSight": true,
-       "part": "chest"
-      },
-      {
-       "type": "kill",
-       "id": 0,
-       "shots": 1,
-       "onSight": false,
-       "part": "chest"
-      },
       {
        "type": "kill",
        "id": 1,
-       "shots": 1,
-       "onSight": true,
-       "part": "head"
+       "shots": 2,
+       "part": "chest",
+       "onSight": true
       }
      ]
     },
     {
-     "x": -153,
-     "z": -1563,
-     "t": 1671,
-     "seconds": 0,
-     "actions": [
-      {
-       "type": "kill",
-       "id": 15,
-       "shots": 1,
-       "onSight": true,
-       "part": "head"
-      }
-     ]
-    },
-    {
-     "x": 96.66666666666667,
-     "z": -1254,
-     "t": 1650,
+     "x": 165,
+     "z": -1256,
+     "t": 1648,
      "seconds": 0,
      "actions": [
       {
        "type": "kill",
        "id": 9,
        "shots": 2,
-       "onSight": true,
-       "part": "head"
+       "part": "chest",
+       "onSight": true
       }
      ]
     },
     {
-     "x": -270,
-     "z": -1352,
-     "t": 1286,
+     "x": -131,
+     "z": -1345,
+     "t": 1667,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "kill",
+       "id": 15,
+       "shots": 2,
+       "part": "chest",
+       "onSight": true
+      }
+     ]
+    },
+    {
+     "x": -235.66666666666666,
+     "z": -1338.6666666666667,
+     "t": 1289,
      "seconds": 0,
      "actions": [
       {
        "type": "kill",
        "id": 20,
-       "shots": 1,
-       "onSight": true,
-       "part": "chest"
+       "shots": 2,
+       "part": "chest",
+       "onSight": true
       }
      ]
     },
     {
-     "x": -81,
-     "z": -2016,
-     "t": 731,
+     "x": -90,
+     "z": -1919.3333333333333,
+     "t": 736,
      "seconds": 0,
      "actions": [
       {
        "type": "kill",
        "id": 28,
-       "shots": 3,
-       "onSight": true,
-       "part": "chest"
-      }
-     ]
-    },
-    {
-     "x": 81,
-     "z": -2159,
-     "t": 786,
-     "seconds": 0,
-     "actions": [
-      {
-       "type": "kill",
-       "id": 29,
        "shots": 2,
-       "onSight": true,
-       "part": "chest"
+       "part": "chest",
+       "onSight": true
       }
      ]
     },
@@ -966,21 +714,58 @@ const offlineRoutes=[
      ]
     },
     {
+     "x": -270,
+     "z": -1651,
+     "t": 399,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "equip",
+       "item": "Tracker",
+       "seconds": 0
+      },
+      {
+       "type": "bug"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "wait",
+       "seconds": 0.83
+      }
+     ]
+    },
+    {
      "x": -436,
      "z": 126,
      "t": 12,
      "seconds": 0,
      "actions": []
     }
-   ]
+   ],
+   "settings": {
+    "difficulty": "00A",
+    "intro": false,
+    "seed": 7021288,
+    "limit": 180,
+    "speed": 12.288462771174816,
+    "jitter": 0,
+    "previous": 0,
+    "burst": 3,
+    "physics": true
+   }
   }
  ],
  [
-  "Intro Lookout.json",
+  "Intro Lookout (2.3).json",
   {
    "version": 2,
    "preset": "",
-   "name": "Intro Lookout",
+   "name": "Intro Lookout (2.3)",
    "target": 56,
    "settings": {
     "difficulty": "SA",
@@ -1192,6 +977,318 @@ const offlineRoutes=[
      "actions": []
     }
    ]
+  }
+ ],
+ [
+  "Intro Short (2.3).json",
+  {
+   "version": 2,
+   "preset": "",
+   "name": "Intro Short (2.3)",
+   "target": 54,
+   "route": [
+    {
+     "x": -302,
+     "z": -588,
+     "t": 152,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": -234,
+     "z": -890,
+     "t": 167,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": -240,
+     "z": -991,
+     "t": 1712,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "kill",
+       "id": 8,
+       "shots": 2,
+       "part": "chest",
+       "onSight": true
+      }
+     ]
+    },
+    {
+     "x": -270,
+     "z": -1651,
+     "t": 399,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "equip",
+       "item": "Tracker",
+       "seconds": 0
+      },
+      {
+       "type": "bug"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "quick"
+      },
+      {
+       "type": "wait",
+       "seconds": 0.83
+      },
+      {
+       "type": "switch",
+       "item": "D5K"
+      }
+     ]
+    },
+    {
+     "x": -248,
+     "z": -1577,
+     "t": 1681,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "kill",
+       "id": 2,
+       "shots": 2,
+       "part": "chest",
+       "onSight": false
+      },
+      {
+       "type": "kill",
+       "id": 0,
+       "shots": 2,
+       "part": "chest",
+       "onSight": false
+      },
+      {
+       "type": "kill",
+       "id": 1,
+       "shots": 2,
+       "part": "chest",
+       "onSight": false
+      }
+     ]
+    },
+    {
+     "x": -153,
+     "z": -1563,
+     "t": 1671,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "kill",
+       "id": 15,
+       "shots": 2,
+       "part": "chest",
+       "onSight": true
+      }
+     ]
+    },
+    {
+     "x": -133,
+     "z": -1258,
+     "t": 1652,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "kill",
+       "id": 9,
+       "shots": 2,
+       "part": "chest",
+       "onSight": true
+      }
+     ]
+    },
+    {
+     "x": 229,
+     "z": -987,
+     "t": 1620,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": -236,
+     "z": -1275,
+     "t": 1456,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "kill",
+       "id": 31,
+       "shots": 2,
+       "part": "chest",
+       "onSight": true
+      }
+     ]
+    },
+    {
+     "x": -194,
+     "z": -1579,
+     "t": 937,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "kill",
+       "id": 19,
+       "shots": 2,
+       "part": "chest",
+       "onSight": true
+      }
+     ]
+    },
+    {
+     "x": -269,
+     "z": -1308,
+     "t": 1299,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "kill",
+       "id": 20,
+       "shots": 2,
+       "part": "chest",
+       "onSight": true
+      }
+     ]
+    },
+    {
+     "x": 194,
+     "z": -1091,
+     "t": 1251,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "kill",
+       "id": 22,
+       "shots": 2,
+       "part": "chest",
+       "onSight": true
+      }
+     ]
+    },
+    {
+     "x": 186,
+     "z": -1569,
+     "t": 1078,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "equip",
+       "item": "Defuser",
+       "seconds": 0
+      }
+     ]
+    },
+    {
+     "x": 188,
+     "z": -1663,
+     "t": 724,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": 165,
+     "z": -2040,
+     "t": 711,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "defuse",
+       "target": "engine"
+      }
+     ]
+    },
+    {
+     "x": 264,
+     "z": -1395,
+     "t": 1080,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": 140,
+     "z": -1127,
+     "t": 1440,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "wait",
+       "seconds": 1.5
+      }
+     ]
+    },
+    {
+     "x": -158,
+     "z": -1275,
+     "t": 1405,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": 229,
+     "z": -987,
+     "t": 1620,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": 237,
+     "z": -285,
+     "t": 49,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": 187,
+     "z": -108,
+     "t": 1816,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": 60,
+     "z": -68,
+     "t": 1819,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "defuse",
+       "target": "bridge"
+      }
+     ]
+    },
+    {
+     "x": -237,
+     "z": -284,
+     "t": 171,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": -436,
+     "z": 126,
+     "t": 12,
+     "seconds": 0,
+     "actions": []
+    }
+   ],
+   "settings": {
+    "difficulty": "SA",
+    "intro": true,
+    "seed": 7020885,
+    "limit": 180,
+    "speed": 12.288462771174816,
+    "jitter": 0,
+    "previous": 0,
+    "burst": 3,
+    "physics": true
+   }
   }
  ],
  [

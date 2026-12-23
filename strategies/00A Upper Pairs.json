@@ -1,0 +1,168 @@
+{
+ "version": 2,
+ "preset": "",
+ "name": "00A Upper Pairs",
+ "target": 60,
+ "route": [
+  {
+   "x": -176,
+   "z": -114,
+   "t": 1833,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 1,
+     "shots": 2,
+     "part": "chest",
+     "onSight": true
+    }
+   ]
+  },
+  {
+   "x": 165,
+   "z": -1256,
+   "t": 1648,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 9,
+     "shots": 2,
+     "part": "chest",
+     "onSight": true
+    }
+   ]
+  },
+  {
+   "x": -131,
+   "z": -1345,
+   "t": 1667,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 15,
+     "shots": 2,
+     "part": "chest",
+     "onSight": true
+    }
+   ]
+  },
+  {
+   "x": -235.66666666666666,
+   "z": -1338.6666666666667,
+   "t": 1289,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 20,
+     "shots": 2,
+     "part": "chest",
+     "onSight": true
+    }
+   ]
+  },
+  {
+   "x": -90,
+   "z": -1919.3333333333333,
+   "t": 736,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 28,
+     "shots": 2,
+     "part": "chest",
+     "onSight": true
+    }
+   ]
+  },
+  {
+   "x": 165,
+   "z": -2040,
+   "t": 711,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "equip",
+     "item": "Defuser",
+     "seconds": 0
+    },
+    {
+     "type": "defuse",
+     "target": "engine"
+    }
+   ]
+  },
+  {
+   "x": 140,
+   "z": -1127,
+   "t": 1440,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "wait",
+     "seconds": 1.5
+    }
+   ]
+  },
+  {
+   "x": 60,
+   "z": -68,
+   "t": 1819,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "defuse",
+     "target": "bridge"
+    }
+   ]
+  },
+  {
+   "x": -270,
+   "z": -1651,
+   "t": 399,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "equip",
+     "item": "Tracker",
+     "seconds": 0
+    },
+    {
+     "type": "bug"
+    },
+    {
+     "type": "quick"
+    },
+    {
+     "type": "quick"
+    },
+    {
+     "type": "wait",
+     "seconds": 0.83
+    }
+   ]
+  },
+  {
+   "x": -436,
+   "z": 126,
+   "t": 12,
+   "seconds": 0,
+   "actions": []
+  }
+ ],
+ "settings": {
+  "difficulty": "00A",
+  "intro": false,
+  "seed": 7021288,
+  "limit": 180,
+  "speed": 12.288462771174816,
+  "jitter": 0,
+  "previous": 0,
+  "burst": 3,
+  "physics": true
+ }
+}

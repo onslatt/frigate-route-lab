@@ -65,7 +65,12 @@ function validateRoute(data){
 function restore(data){
   data=validateRoute(data);
   compile(data.route);
-  setRouteName(data.name??'');
+  setRouteName(data.name?controlLabel(data.name,data.settings.intro):'');
+  // A legacy search link can still be reloaded without listing it in the menu.
+  if(Object.hasOwn(searchStrategies,data.preset)&&!Array.from($('preset').options).some(o=>o.value===data.preset)){
+    const option=new Option(searchStrategies[data.preset].name,data.preset);
+    option.hidden=true;$('preset').add(option);
+  }
   $('preset').value=isPreset(data.preset)?data.preset:'';
   $('demo').disabled=!$('preset').value;
   $('intro').checked=data.settings.intro;
@@ -73,7 +78,7 @@ function restore(data){
   $('movement').value=data.settings.physics?'physics':'timed';
   setPace(data.settings.speed);
   for(const k of ['jitter','seed','limit','difficulty','previous','burst'])$(k).value=data.settings[k];
-  route=structuredClone(data.route);selected=route.length?0:-1;update();fit(-1);
+  route=structuredClone(data.route);selected=-1;update();fit(-1);
 }
 $('saveCancel').onclick=()=>$('saveDialog').close();
 $('saveForm').onsubmit=e=>{
@@ -106,13 +111,6 @@ $('batch').onclick=()=>{
   if(matchMedia('(max-width:800px)').matches)document.querySelector('aside').scrollIntoView();
 };
 for(const [key,preset] of Object.entries(presets))$('preset').add(new Option(preset.name,key));
-const searchGroup=document.createElement('optgroup');
-searchGroup.label='Search strategies · auto pace';
-for(const [key,{name,target,settings}] of Object.entries(searchStrategies)){
-  const title=name.slice(3);
-  searchGroup.append(new Option(settings.difficulty+' · '+clockLabel(target)+' · '+title,key));
-}
-$('preset').append(searchGroup);
 const benchmarkGroup=document.createElement('optgroup');
 benchmarkGroup.label='Benchmark · auto pace';
 benchmarkGroup.append(new Option('00A · 1:03 · Perfect Ace (auto)','aceAuto'));
@@ -133,7 +131,7 @@ function loadRoute(stops,key=''){
     $('difficulty').value=preset.difficulty;
     setTarget(preset.target);
   }
-  route=stops;selected=route.length?0:-1;update();fit(-1);
+  route=stops;selected=-1;update();fit(-1);
 }
 $('preset').onchange=$('demo').onclick=()=>{
   const key=$('preset').value;
@@ -157,6 +155,18 @@ $('newRoute').onclick=()=>{
 };
 $('fit').onclick=()=>fit();
 $('tiles').onchange=$('vision').onchange=$('traffic').onchange=draw;
+const viewOptions=$('viewOptions');
+function closeOutsideViewOptions(e){
+  if(viewOptions.open&&!viewOptions.contains(e.target))viewOptions.open=false;
+}
+document.addEventListener('pointerdown',closeOutsideViewOptions);
+document.addEventListener('focusin',closeOutsideViewOptions);
+viewOptions.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&viewOptions.open){
+    viewOptions.open=false;
+    viewOptions.querySelector('summary').focus();
+  }
+});
 for(const key of ['movement','speed','jitter','seed','limit','difficulty','previous','intro'])$(key).onchange=update;
 $('speed').oninput=()=>{savedPace=null;showSpeedUnits();};
 $('jitter').oninput=showSpeedUnits;
