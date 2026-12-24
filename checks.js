@@ -71,21 +71,52 @@ function checks(){
     const prior=motion.forward;
     motion.input(false);
     assert(motion.forward===prior*.93&&motion.boost===1.24&&motion.held===0,'momentum and bonus decay');
-    for(const angle of [Math.PI/2,-Math.PI/2,-Math.PI*.51,Math.PI*.55,Math.PI]){
-      const m=new BondMotion(),b={x:0,z:0,path:[{x:0,z:100}]};
-      m.segment(b);
-      for(let i=0;i<30;i++){m.input(true);m.steer(b);}
-      b.path=[{x:100*Math.sin(angle),z:100*Math.cos(angle)}];
-      const flip=angle===Math.PI||angle===-Math.PI*.51;
-      for(let i=0;i<52;i++){
-        const old=m.yaw;
-        m.segment(b);m.input(true);m.steer(b);
-        if(!i)assert(m.side>0,'changing strafe preserves lateral momentum');
-        assert(m.switches===Number(flip)&&Math.abs(angleDiff(m.yaw-old))<=yawRate+1e-9,'selective strafe and bounded yaw');
-      }
-      assert((m.side<0)===flip,'strafe reversal follows input');
-      assert(Math.abs(angleDiff(Math.atan2(m.dx,m.dz)-angle))<1e-8,'finishes turn');
+const straight=new BondMotion();
+    straight.yaw=0;
+    for(let i=0;i<160;i++)straight.input(true);
+    assert(Math.abs(straight.velocity()/scale-11.90)<.05,'emulator mean diagonal speed');
+    for(let i=0;i<180;i++)straight.input(true);
+    assert(Math.abs(straight.velocity()/scale-13.44)<.03,'emulator mean boosted diagonal');
+    const oldSide=straight.side;
+    straight.strafe=-1;straight.input(true);
+    assert(!straight.stick&&straight.side===oldSide*.93,'digital reversal through neutral');
+    straight.input(true);
+    assert(straight.stick===-1&&straight.side>0,'lateral inertia on reversal');
+    const turn=new BondMotion();
+    turn.yaw=0;
+    for(let i=0;i<140;i++)turn.input(true);
+    let x=0,z=0;
+    for(let i=0;i<26;i++){
+      const old=turn.yaw;
+      turn.input(true);turn.face(Math.PI);turn.face(Math.PI,true);turn.velocity();
+      assert(Math.abs(turn.yaw-old-yawRate)<1e-8,'shared yaw budget');
+      x+=turn.vx/scale;z+=turn.vz/scale;
     }
+    assert(Math.abs(Math.hypot(x,z)-278)<4,'full stick arc chord near recorded 91 degree turn');
+    const inertial=new Simulation([{points:[pads[176]],actions:[{type:'wait',seconds:1}]}],{...settings,physics:true});
+    const start={...inertial.bond},free=inertial.motion;
+    free.yaw=bearing(start,pads[176])+Math.PI/4;free.forward=2;
+    inertial.tick=2;inertial.player();
+    assert(World.dist(start,inertial.bond)>1&&free.forward<2,'residual motion during wait');
+    // No path constraint on an unobstructed step, even when velocity
+    // and the destination disagree.
+    const at={...inertial.bond};
+    free.vx=.25;free.vz=.5;inertial.speed=Math.hypot(.25,.5);
+    inertial.motionStep(inertial.bond,free,{...at,x:at.x-10});
+    assert(inertial.bond.x===at.x+.25&&inertial.bond.z===at.z+.5,'unprojected displacement');
+    const probe=new Simulation(compile(recordRoute('ace00')),{...settings,physics:true});
+    const apply=probe.motionStep;
+    let samples=0;
+    probe.motionStep=function(b,m,goal){
+      const last={x:b.x,z:b.z,t:b.t};
+      apply.call(this,b,m,goal);
+      assert(World.dist(last,b)<=this.speed+1e-6,'collision cannot add speed');
+      assert(World.contains(tiles[b.t],b)&&World.walkable(last,b,b.radius),'swept motion stays on the connected floor');
+      samples++;
+    };
+    while(!probe.done&&!probe.boat)probe.step();
+    assert(probe.boat&&samples>500&&probe.motion.slideTicks&&probe.motion.brakeTicks,'complete route with braking and sliding');
+
     // With a stationary target straight behind Bond, the first legal shot
     // needs 52 ticks at 3.5 degrees/tick on the two-tick action scheduler.
     const shot=new Simulation([{points:[pads[176]],actions:[{type:'kill',id:10,shots:1,ignoreSight:true}]}],
@@ -110,7 +141,7 @@ function checks(){
         const shots=s.shots,runTicks=m.held;
         s.tick=tick;s.player();
         if(tick<=4||!onSight&&b.path.length)assert(!s.shots&&!m.aimTicks,'no early aim');
-        if(onSight&&tick>4&&b.path.length)assert(!m.stick&&m.held>runTicks,'run forward while tracking');
+        if(onSight&&tick>4&&b.path.length)assert(m.aimTicks>0&&m.travelTicks>0,'steer while tracking');
         if(s.shots>shots)assert(!!b.path.length===onSight&&Math.abs(angleDiff(m.yaw-bearing(b,g)))<1e-7,
           'moving and stationary rounds use the current bearing');
       }

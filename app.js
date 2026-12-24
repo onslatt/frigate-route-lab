@@ -104,8 +104,9 @@ let replayPace;
 function stepPlayback(){
   const b=sim.bond,x=b.x,z=b.z,travelling=b.path.length>0;
   if(sim.done)return;
+  const start=sim.motion?.distance;
   sim.step();
-  replayPace.current=Math.hypot(b.x-x,b.z-z)/dt;
+  replayPace.current=sim.motion?(sim.motion.distance-start)/dt:Math.hypot(b.x-x,b.z-z)/dt;
   if(!travelling)return;
   replayPace.travel+=dt;
   const d=replayPace.current*dt;
@@ -119,8 +120,9 @@ function showReplayPace(){
   $('paceReadout').innerHTML=rows.map(([name,t])=>'<div><b>'+name+'</b><span>'+
     (t?speedText(distance/t):'—')+'</span></div>').join('')+
     '<div><b>Distance</b><span>'+Math.round(distance/scale)+' units</span></div>'+
-    (m?'<div><b>Yaw</b><span>'+Math.round(m.turnRadians*180/Math.PI)+'° · '+m.turnTicks+' ticks</span></div>'+
-      '<div title="Turns for shots and the bug are included in yaw and can overlap movement."><b>Aim</b><span>'+m.aimTicks+' ticks · '+m.switches+' strafe changes</span></div>'+
+    (m?'<div><b>Steering</b><span>'+m.slideTicks+' slide · '+m.brakeTicks+' brake ticks</span></div>'+
+      '<div><b>Yaw</b><span>'+Math.round(m.turnRadians*180/Math.PI)+'° · '+m.turnTicks+' ticks</span></div>'+
+      '<div title="Turns for shots and the bug are included in yaw and can overlap movement."><b>Aim</b><span>'+m.aimTicks+' ticks · '+m.switches+' planned strafe changes</span></div>'+
       '<div><b>Forward bonus</b><span>×'+m.boost.toFixed(2)+' · '+m.boostTicks+' ticks at max</span></div>':'');
 }
 function run(on){
@@ -131,6 +133,7 @@ function run(on){
 function reset(){
   run(false);
   sim=new Simulation(compiled,config());
+  if(sim.motion)sim.motion.trail=[{x:sim.bond.x,z:sim.bond.z,t:sim.bond.t}];
   replayPace={distance:0,moving:0,travel:0,current:0};
   showSpeedUnits();
   $('seek').max=sim.cfg.limit;
@@ -321,7 +324,7 @@ function edit(){
       const field=document.createElement('label'),toggle=document.createElement('input');
       toggle.type='checkbox';toggle.checked=!!approachKill(a);toggle.disabled=!!a.ignoreSight;
       toggle.onchange=()=>{a.onSight=toggle.checked;update();};
-      field.title='In physics, turn and run forward once the guard is visible. Leave unchecked to aim only at the stop.';
+      field.title='In physics, turn and steer once the guard is visible. Leave unchecked to aim only at the stop.';
       field.append(toggle,' Fire on approach');el.append(field);
       const ignore=document.createElement('label'),override=document.createElement('input');
       override.type='checkbox';override.checked=!!a.ignoreSight;override.className='ignoreSight';
@@ -549,6 +552,18 @@ function draw(){
       ctx.stroke();
     }
     ctx.restore();
+    if(sim.motion?.trail&&$('trail').checked){
+      ctx.save();ctx.beginPath();ctx.lineWidth=2.25;ctx.lineJoin='round';
+      ctx.strokeStyle=light?'#007967':'#54e9cd';
+      let connected=false;
+      for(const point of sim.motion.trail){
+        if(!on(point)){connected=false;continue;}
+        const q=at(point);
+        if(connected)ctx.lineTo(q.x,q.y);else ctx.moveTo(q.x,q.y);
+        connected=true;
+      }
+      ctx.stroke();ctx.restore();
+    }
     // Draw route markers below every character, including at shared positions.
     route.forEach((p,j)=>{
       if(!on(p))return;

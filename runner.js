@@ -156,7 +156,7 @@ $('newRoute').onclick=()=>{
   notice('Click the map to place waypoint 1.');
 };
 $('fit').onclick=()=>fit();
-$('tiles').onchange=$('vision').onchange=$('traffic').onchange=draw;
+$('tiles').onchange=$('vision').onchange=$('traffic').onchange=$('trail').onchange=draw;
 const viewOptions=$('viewOptions');
 function closeOutsideViewOptions(e){
   if(viewOptions.open&&!viewOptions.contains(e.target))viewOptions.open=false;
@@ -313,7 +313,7 @@ $('start').onclick=async()=>{
   };
   $('batchState').textContent='Simulating 0 / '+n;
   if(location.protocol!=='file:'&&window.Worker){
-    worker=new Worker('worker.js?v=8');
+    worker=new Worker('worker.js?v=9');
     worker.onmessage=e=>receive(e.data);
     worker.onerror=()=>finishBatch('Worker failed');
     worker.postMessage({n,snapshot});return;

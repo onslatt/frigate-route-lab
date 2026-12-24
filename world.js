@@ -426,5 +426,5 @@ const World = (() => {
     return result;
   }
   const exits=[143,145,147,148,168,169],escapePath=(a,id)=>npcPath(a,pads[id]);
-  return {scale,npcRadius,pipeCentre:pipeGap[1],tiles,pads,doors,objects,obstruction,walkable,exits,dist,mix,contains,trace,crosses,path,escapePath,stepTile,npcPath,waypointRoute};
+  return {walls,scale,npcRadius,pipeCentre:pipeGap[1],tiles,pads,doors,objects,obstruction,walkable,exits,dist,mix,contains,trace,crosses,path,escapePath,stepTile,npcPath,waypointRoute};
 })();

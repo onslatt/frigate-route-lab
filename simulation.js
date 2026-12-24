@@ -353,86 +353,107 @@ function legTiming(stop,depart,distance,autoSpeed){
   const speed=ticks>0?distance/ticks:autoSpeed;
   return {depart,distance,ticks,speed,late};
 }
-// NTSC upright forward + strafe. Use mean root motion in the
-// sprint loop (frames 7.5..17), not a fitted pace or the debug fast-Bond code.
-// initBondDATAdefaults sums whole frames for the lateral coefficient.
-// For forward travel approximate the first half frame by linear interpolation.
+// NTSC game units per tick. Average forward root motion from the input-only
+// Control turns (build/frigate-corner-audit/measurements.json). The two
+// settled strafe windows gave 8.338 and 10.426/1.25. The side channel uses
+// initBondDATAdefaults' integer frame sum and the sprint head amplitude.
 const sprintSide=1790*.1/9.5*.5*.9;
-const sprintForward=(1790-157*.5)*.1/9.5*.5*.9*1.08;
+const sprintForward=8.34;
 const yawRate=3.5*Math.PI/180;
 const angleDiff=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const bearing=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
+const signedUnit=n=>Math.max(-1,Math.min(1,n));
 class BondMotion {
   constructor(){
     this.forward=0;this.side=0;this.held=0;this.boost=1;
     this.strafe=1;this.stick=0;this.switches=0;this.aimTicks=0;
     this.yaw=null;this.turnTicks=0;this.turnRadians=0;this.boostTicks=0;
     this.distance=0;this.travelTicks=0;this.movingTicks=0;
+    this.slideTicks=0;this.brakeTicks=0;this.turned=0;this.blocked=0;
   }
-  // Compare the two possible facing changes, using the sustained strafe
-  // angle for planning only. The actual sideways velocity takes time to reverse.
-  switchAt(bend){
-    const offset=Math.atan2(sprintSide*this.strafe,sprintForward*this.boost);
-    return Math.abs(bend)>Math.PI/2+1e-9&&
-      Math.abs(angleDiff(bend+2*offset))<Math.abs(bend);
-  }
-  segment(b){
-    const goal=b.path[0];
-    if(!goal||goal===this.goal)return;
-    const heading=bearing(b,goal);
-    if(this.goal&&this.switchAt(angleDiff(heading-this.heading))){
-      this.strafe*=-1;this.switches++;
-    }
-    this.goal=goal;this.heading=heading;
-  }
+  // One analog forward input, a digital side button and natural turn.
+  // The speed bonus changes AFTER computing this tick's velocity.
   input(run,forwardOnly=false){
-    // bondview2.c applies the previous bonus before updating speedboost.
-    // bheadUpdatePos smooths the two components in Bond's local frame.
-    this.forward=.93*this.forward+.07*(run?sprintForward*this.boost:0);
-    // Digital strafe input changes by one per tick in bondview2.c.
-    // Release strafe while tracking a visible guard on approach. The
-    // previous lateral velocity still decays through the usual filter.
-    this.stick+=Math.sign((run&&!forwardOnly?this.strafe:0)-this.stick);
-    this.side=.93*this.side+.07*this.stick*sprintSide;
-    this.held=run?this.held+1:0;
-    if(run&&this.boost>=1.25)this.boostTicks++;
-    this.boost=Math.max(1,Math.min(1.25,this.boost+(this.held>=180 ? .01 : -.01)));
+    this.drive(run?1:0,run&&!forwardOnly?this.strafe:0);
+  }
+  drive(f,s){
     this.turned=0;
+    this.stick+=Math.sign(s-this.stick);
+    this.forward=.93*this.forward+.07*f*sprintForward*this.boost;
+    this.side=.93*this.side+.07*this.stick*sprintSide;
+    this.held=f>60/70?this.held+1:0;
+    if(this.held&&this.boost>=1.25)this.boostTicks++;
+    this.boost=Math.max(1,Math.min(1.25,this.boost+(this.held>=180 ? .01 : -.01)));
   }
   face(target,aim=false){
-    if(this.yaw===null)this.yaw=0;
-    const available=yawRate-this.turned;
+    if(this.yaw==null)this.yaw=0;
+    const available=Math.max(0,yawRate-this.turned);
     const delta=angleDiff(target-this.yaw);
     const turn=Math.max(-available,Math.min(available,delta));
     if(Math.abs(turn)<1e-9)return;
     this.yaw=angleDiff(this.yaw+turn);
     this.turnRadians+=Math.abs(turn);
-    if(this.turned<=1e-6&&this.turned+Math.abs(turn)>1e-6){
-      this.turnTicks++;
-      if(aim)this.aimTicks++;
-    }
+    if(this.turned<1e-9){this.turnTicks++;if(aim)this.aimTicks++;}
     this.turned+=Math.abs(turn);
   }
-  steer(b,next,aim){
-    const goal=b.path[0],dx=goal.x-b.x,dz=goal.z-b.z;
-    const len=Math.hypot(dx,dz),heading=Math.atan2(dx,dz);
-    const offset=Math.atan2(this.side,this.forward);
-    if(this.yaw===null)this.yaw=heading-offset;
-    const speed=Math.hypot(this.forward,this.side)*scale;
-    // Lead into bends. Aim for the bisector at the vertex, limiting the
-    // advance to keep positive progress even on a complete reversal.
-    let lead=0;
-    if(!aim&&next&&World.dist(goal,next)>1e-6){
-      let bend=angleDiff(bearing(goal,next)-heading);
-      if(this.switchAt(bend))bend=angleDiff(bend+2*offset);
-      const half=Math.min(Math.abs(bend)/2,Math.PI/2-yawRate);
-      lead=Math.sign(bend)*Math.max(0,half-len*yawRate/speed);
+  // This is the only conversion of local velocity to movement in the world.
+  velocity(){
+    const sn=Math.sin(this.yaw),cs=Math.cos(this.yaw);
+    this.vx=scale*(this.forward*sn+this.side*cs);
+    this.vz=scale*(this.forward*cs-this.side*sn);
+    return Math.hypot(this.vx,this.vz);
+  }
+  steer(b,goal,next,aim,stop){
+    if(!goal){
+      // No translation lock. Let the last stick input decay during actions.
+      this.input(false);
+      if(aim)this.face(bearing(b,aim),true);
+      return this.velocity();
     }
-    this.face(aim?bearing(b,aim):heading+lead-offset,!!aim);
-    this.dx=Math.sin(this.yaw+offset);this.dz=Math.cos(this.yaw+offset);
-    return speed;
+    const d=World.dist(b,goal),heading=bearing(b,goal);
+    const top=sprintForward*this.boost,offset=Math.atan2(sprintSide,top);
+    const max=Math.hypot(top,sprintSide);
+    if(this.yaw===null)this.yaw=heading-this.strafe*offset;
+    let bend=0,lead=0;
+    if(next&&!stop&&!this.slow&&World.dist(next,goal)>1){
+      bend=angleDiff(bearing(goal,next)-heading);
+      // Start turning before reaching a bend. Limit the lead on hairpins.
+      lead=signedUnit(bend/2)*Math.max(0,1-d/(scale*max*15));
+    }
+    const desired=heading+lead;
+    if(this.goal!==goal){
+      this.goal=goal;
+      const error=sign=>Math.abs(angleDiff(desired-sign*offset-this.yaw));
+      if(error(-this.strafe)+.72<error(this.strafe)){
+        this.strafe*=-1;this.switches++;
+      }
+    }
+    const yaw=aim?bearing(b,aim):desired-this.strafe*offset;
+    const predicted=this.yaw+signedUnit(angleDiff(yaw-this.yaw)/yawRate)*yawRate;
+    const diff=angleDiff(heading+lead*.45-predicted);
+    // Reduce speed before stops and tight bends. Track the target with
+    // feedback in local coordinates, including countersteering on overshoot.
+    const bendLoss=Math.max(0,1-Math.cos(bend));
+    let pace=max;
+    if(stop)pace=Math.min(max,d/(scale*5));
+    else if(bendLoss>.15)pace=Math.min(max,max/(1+bendLoss)+d/(scale*7));
+    if(this.slow)pace=Math.min(pace,Math.max(1.2,d/(scale*6)),5);
+    const vf=Math.cos(diff)*pace,vs=Math.sin(diff)*pace;
+    // Full strafe on straights. Approximate intermediate lateral demands
+    // by pulsing a digital button rather than assigning lateral velocity.
+    const gain=stop||this.slow?6:3;
+    const demand=signedUnit((vf+gain*(vf-this.forward))/top);
+    // Keep the forward stick pegged through small course corrections.
+    const f=pace===max&&demand>.6&&!aim?1:demand;
+    const lateral=(vs+gain*(vs-this.side))/sprintSide;
+    const s=Math.abs(lateral)<.45?0:Math.sign(lateral);
+    if(f*this.forward<0||s*this.side<0)this.brakeTicks++;
+    this.drive(f,s);
+    this.face(yaw,!!aim);
+    return this.velocity();
   }
 }
+
 class Simulation {
   constructor(route,settings,record=true){
     this.route=route;this.cfg=settings;this.record=record;
@@ -824,8 +845,8 @@ class Simulation {
     a.waiting=null;
     return false;
   }
-  move(a,speed,motion=null){
-    const elapsed=motion?1:dt;
+  move(a,speed){
+    const elapsed=dt;
     let budget=speed*elapsed;
     let faced=false;
     if(a!==this.bond&&a.age!=null){
@@ -872,12 +893,7 @@ class Simulation {
       }
       // Bound swept steps even for manually specified, very short leg times.
       // Rounding on the last targeted step must not cost another update.
-      // Constrain attempted velocity to the existing collision-tested path.
-      // Recompute the projection if this tick crosses an intermediate vertex.
-      const projection=motion?(motion.dx*(goal.x-a.x)+motion.dz*(goal.z-a.z))/len:1;
-      if(projection<=1e-7)return;
-      const reach=motion?budget*projection:
-        a===this.bond&&this.route[this.index]?.arrival!=null&&Math.abs(budget-len)<1e-7?len:budget;
+      const reach=a===this.bond&&this.route[this.index]?.arrival!=null&&Math.abs(budget-len)<1e-7?len:budget;
       const f=Math.min(1,reach/len,a.magic?1:12/len),p=World.mix(a,goal,f);
       if(a.id===-1||a.age==null){a.dx=(goal.x-a.x)/len;a.dz=(goal.z-a.z)/len;}
       p.t=f===1?goal.t:World.stepTile(a,p,goal);
@@ -914,7 +930,7 @@ class Simulation {
         if(next)a.traffic.detour+=Math.max(0,len*f+World.dist(p,next)-World.dist(a,next))/speed;
       }
       a.arrivalY=a.magic?goal.padY:undefined;
-      Object.assign(a,p);budget-=len*f/projection;
+      Object.assign(a,p);budget-=len*f;
       if(f===1){a.path.shift();a.blocked=0;}
     }
   }
@@ -999,35 +1015,173 @@ class Simulation {
     if(act?.type==='bug'&&item==='Tracker'&&!this.tracker&&this.gadgets.heli==null&&this.canThrow())return gadgets.heli;
     if(sound[item])return this.shotTarget(act);
   }
+// Query a swept step. stepTile returns the old tile if lookup fails,
+  // so check containment as well as the connected-floor and prop tests.
+  legalStep(a,dx,dz,goal){
+    const p={x:a.x+dx,z:a.z+dz};
+    if(goal?.t==null)goal=a;
+    p.t=World.stepTile(a,p,goal);
+    return World.contains(World.tiles[p.t],p)&&World.walkable(a,p,bondRadius)?p:null;
+  }
+  slideStep(b,dx,dz,goal){
+    // Find first contact, then spend only the tangential part of the
+    // remaining displacement. Check the full chord as well as both pieces.
+    let lo=0,hi=1,contact=b;
+    for(let i=0;i<9;i++){
+      const mid=(lo+hi)/2,p=this.legalStep(b,mid*dx,mid*dz,goal);
+      if(p){lo=mid;contact=p;}else hi=mid;
+    }
+    const probe={x:b.x+dx,z:b.z+dz};
+    probe.t=World.stepTile(b,probe,goal);
+    let best=contact,score=0;
+    const tryTangent=(u,v)=>{
+      const len=Math.hypot(u,v);
+      if(!len)return;
+      u/=len;v/=len;
+      const along=(u*dx+v*dz)*(1-lo);
+      if(Math.abs(along)<=score+1e-6)return;
+      const p=this.legalStep(contact,u*along,v*along,goal);
+      if(p&&World.walkable(b,p,bondRadius)){best=p;score=Math.abs(along);}
+    };
+    const o=World.obstruction(b,probe,bondRadius);
+    if(o){
+      const x=contact.x-o.x,z=contact.z-o.z;
+      if(Math.abs(x*o.ux+z*o.uz)>=o.w+bondRadius-.02)tryTangent(-o.uz,o.ux);
+      if(Math.abs(z*o.ux-x*o.uz)>=o.h+bondRadius-.02)tryTangent(o.ux,o.uz);
+    }
+    for(const e of World.walls(World.tiles[contact.t])){
+      const u=e.b.x-e.a.x,v=e.b.z-e.a.z;
+      const k=Math.max(0,Math.min(1,((contact.x-e.a.x)*u+(contact.z-e.a.z)*v)/(u*u+v*v||1)));
+      const nx=contact.x-e.a.x-k*u,nz=contact.z-e.a.z-k*v;
+      if(Math.hypot(nx,nz)<=bondRadius+.06&&nx*dx+nz*dz<0)tryTangent(-nz,nx);
+    }
+    if(score>0)this.motion.slideTicks++;
+    return best;
+  }
+  motionStep(b,m,goal){
+    let p=this.legalStep(b,m.vx,m.vz,goal)||this.slideStep(b,m.vx,m.vz,goal);
+    if(p===b||this.doorway(b,p,goal,1))return;
+    // Use a tangential glancing step at a guard. Keep the existing
+    // narrow-passage contact rule and hard blocking by hostages.
+    const guard=this.blocker(b,p,false,b,true);
+    if(guard&&!guard.magic&&!(b.nextBump>this.tick)){
+      const nx=b.x-guard.x,nz=b.z-guard.z;
+      const dot=((p.x-b.x)*nx+(p.z-b.z)*nz)/(nx*nx+nz*nz||1);
+      if(dot<0){
+        const q=this.legalStep(b,p.x-b.x-nx*dot,p.z-b.z-nz*dot,goal);
+        if(q&&World.dist(q,b)>.3&&!this.doors.some(d=>d.blocks(b,q)||d.obstructs(b,q))){
+          p=q;b.bump=guard.bump=this.tick;b.nextBump=this.tick+30;
+        }
+      }
+    }
+    const other=this.blocker(b,p);
+    if(other){
+      // Use the original checked yield behaviour and slide at contact.
+      if(b.path.length&&this.yieldSpace(other,b,goal))return;
+      if(b.path.length&&m.stale>15&&m.stale%12===0&&this.detour(b,other))return;
+      const nx=b.x-other.x,nz=b.z-other.z;
+      const dot=((p.x-b.x)*nx+(p.z-b.z)*nz)/(nx*nx+nz*nz||1);
+      const q=this.legalStep(b,p.x-b.x-nx*dot,p.z-b.z-nz*dot,goal);
+      if(q&&World.dist(q,b)>.05&&!this.blocker(b,q)&&!this.doors.some(d=>d.blocks(b,q)||d.obstructs(b,q)))p=q;
+      else{
+        if(b.path.length&&++m.blocked>=6){
+          m.blocked=0;
+          this.makeRoom(b,other,goal);
+        }
+        return;
+      }
+    }
+    m.blocked=0;
+    b.dx=m.vx/(this.speed||1);b.dz=m.vz/(this.speed||1);
+    Object.assign(b,p);b.blocked=0;
+  }
+  detour(b,actor){
+    // A running hostage may occupy a generated portal. Seek a free
+    // connection beyond it, retaining every user-defined stop.
+    for(let i=0;i<b.path.length;i++){
+      const dest=b.path[i];
+      if(World.dist(actor,dest)<b.radius+actor.radius)continue;
+      const saved=b.path;
+      b.path=saved.slice(i);
+      if(this.localRoute(b))return true;
+      b.path=saved;
+      break;
+    }
+    return false;
+  }
+  makeRoom(b,actor,goal){
+    // Aim for walkable space beside the blocker. If the passage is
+    // too narrow, back up to give the other actor room to pass.
+    const theta=bearing(actor,b);
+    let best,cost=Infinity;
+    for(const a of [1.1,-1.1,.75,-.75,.4,-.4,0]){
+      const r=actor.radius+b.radius+7;
+      const x=actor.x+r*Math.sin(theta+a),z=actor.z+r*Math.cos(theta+a);
+      const p=this.legalStep(b,x-b.x,z-b.z,goal);
+      if(!p||this.blocker(b,p)||this.doors.some(d=>d.blocks(b,p)))continue;
+      const score=World.dist(p,goal);
+      if(score<cost){cost=score;best=p;}
+    }
+    if(best){
+      best.avoid=true;
+      if(b.path[0]?.avoid)b.path.shift();
+      b.path.unshift(best);this.detours++;
+    }
+  }
   advanceMotion(){
-    const b=this.bond,m=this.motion;
-    const actions=this.route[this.index].actions,cycle=actions[this.action]?.type==='switch';
+    const b=this.bond,m=this.motion,stop=this.route[this.index];
+    const actions=stop.actions,cycle=actions[this.action]?.type==='switch';
     const act=actions[this.action+(cycle?1:0)];
     const item=cycle?actions[this.action].item:this.item;
+    const brake=actions.some(a=>['wait','equip','quick','defuse','bug'].includes(a.type)||
+      a.type==='kill'&&!approachKill(a)||a.type==='miss'&&a.mode!=='approach');
     for(let i=0;i<dt;i++){
-      while(b.path.length&&World.dist(b,b.path[0])<1e-6)b.t=b.path.shift().t;
-      m.segment(b);
-      const aim=this.tick>this.watchEnd&&this.aimTarget(act,item);
-      // The action scheduler advances every two ticks. A vertex reached on
-      // the first tick must not release the stick for the unused half-update.
-      m.input(b.path.length>0||i===1&&m.held>0,!!aim);
-      if(!b.path.length){
-        if(aim)m.face(bearing(b,aim),true);
-        continue;
+      while(b.path.length){
+        const goal=b.path[0],last=b.path.length===1,d=World.dist(b,goal);
+        const tight=last&&brake||m.slow||goal.avoid;
+        if(d>(tight?2.2:last?9:38)||Math.abs(floorY(b)-floorY(goal))>70)break;
+        if(last){
+          if(!World.walkable(b,goal,b.radius)||this.doors.some(door=>door.blocks(b,goal)))break;
+          // Arrive under control. A short coast is still simulated after
+          // release, including during the watch and the tracker hold.
+          if(brake&&Math.hypot(m.forward,m.side)*scale>.85)break;
+        }else if(!World.walkable(b,b.path[1],b.radius)&&d>1)break;
+        b.path.shift();m.slow=false;
       }
-      const next=b.path[1]??this.route[this.index+1]?.points[0];
+      const goal=b.path[0],next=b.path[1]??this.route[this.index+1]?.points[0];
+      const aim=this.tick>this.watchEnd&&this.aimTarget(act,item);
+      if(goal!==m.tracked){
+        m.tracked=goal;m.best=Infinity;m.stale=0;m.slow=false;
+      }
+      if(goal){
+        const d=World.dist(b,goal);
+        if(d<m.best-.2){m.best=d;m.stale=0;}
+        else if(!b.waiting)m.stale++;
+        if(m.stale>=14)m.slow=true;
+        if(m.stale>=32&&m.stale%32===0&&!World.walkable(b,goal,b.radius)){
+          const around=World.path(b,goal,b.radius);
+          if(around.length>1){b.path.splice(0,1,...around);i--;continue;}
+        }
+      }
       const x=b.x,z=b.z;
-      this.speed=m.steer(b,next,aim);
-      m.travelTicks++;
-      this.move(b,this.speed,m);
-      // Track the bearing from the actual firing position. Both corrections
-      // share the same tick's yaw budget, including on a moving burst.
+      // Carry inputs across a fly-through stop, including weapon recovery.
+      // Only the scheduler can advance the route and trigger actions.
+      const through=!goal&&!brake&&next&&World.dist(b,next)>8&&World.walkable(b,next,b.radius);
+      const target=goal||(through?next:null);
+      // Face down the passage while a door opens for an approach shot.
+      // Turning toward a live actor and firing still require actual sight.
+      const look=aim||(b.waiting&&approachKill(act)?goal:null);
+      this.speed=m.steer(b,target,goal?next:null,look,b.path.length===1&&brake);
+      if(target||this.speed>1e-5)m.travelTicks++;
+      if(this.speed>1e-5)this.motionStep(b,m,target||stop.points.at(-1));
       if(aim)m.face(bearing(b,aim),true);
       const d=Math.hypot(b.x-x,b.z-z);
       if(d>1e-7){m.distance+=d;m.movingTicks++;}
+      if(m.trail&&d>1e-5)m.trail.push({x:b.x,z:b.z,t:b.t});
       if(this.leftBoat&&World.tiles[b.t].room===boatRoom)break;
     }
   }
+
   player(){
     const b=this.bond,stop=this.route[this.index];
     if(!stop)return;
@@ -1427,7 +1581,7 @@ class Simulation {
       doorWait:sec(this.doorWait),shots:this.shots,kills:this.kills,heard:this.heard,witnessAlerts:this.witnessAlerts,intro:!!this.cfg.intro};
     if(this.motion){
       const m=this.motion;
-      Object.assign(row,{physics:true,speed:null,jitter:null,turnTicks:m.turnTicks,
+      Object.assign(row,{physics:true,speed:null,jitter:null,turnTicks:m.turnTicks,slideTicks:m.slideTicks,brakeTicks:m.brakeTicks,
         aimTicks:m.aimTicks,strafeChanges:m.switches,
         turnDegrees:m.turnRadians*180/Math.PI,boostTicks:m.boostTicks,
         movingSpeed:m.distance/scale/(m.movingTicks||1),travelSpeed:m.distance/scale/(m.travelTicks||1),

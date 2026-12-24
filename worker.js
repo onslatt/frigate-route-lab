@@ -1,4 +1,4 @@
-importScripts('stage.js','world.js','simulation.js?v=8');
+importScripts('stage.js','world.js?v=9','simulation.js?v=9');
 onmessage=({data:{snapshot,n}})=>{
   const route=compile(snapshot.route);
   for(let i=0;i<n;i++){
