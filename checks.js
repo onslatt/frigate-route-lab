@@ -58,6 +58,63 @@ function checks(){
   for(const i of all)for(const j of all)connected(i,j,path(pads[i],pads[j]));
   const route=compile(example());
   const settings={seed:123,speed:6,limit:120,difficulty:'00A',jitter:0};
+  {
+    const s=new Simulation([],{...settings,physics:true});
+    const door=s.doors.find(v=>v.d.i===15),d=door.d,b=s.bond;
+    const at=(x,z,t=d.t)=>({x:x+d.x,z:z+d.z,t,radius:bondRadius});
+    assert(!door.inRange(at(0,200*scale+.0001))&&door.inRange(at(0,199.99*scale))==='centre',
+      'front approach range in game units');
+    assert(door.inRange(at(76,67))==='pad'&&!door.inRange(at(76,67,pads[176].t))&&
+      !door.inRange(at(76,71))&&!door.inRange(at(89,67)),'room and pad edges');
+    assert(!door.inRange(at(0,0,World.doors.find(d=>d.i===22).t)),'other deck');
+    s.route=[{points:[pads[138]],actions:[]},{points:[pads[73]],actions:[]}];
+    Object.assign(b,at(0,201*scale));b.path=[pads[138]];
+    s.openAhead(b,0);
+    assert(!door.target,'outside activation range');
+    Object.assign(b,at(0,199*scale));
+    s.route.pop();s.openAhead(b,1);
+    assert(!door.target,'passing near an unused door');
+    b.path=[at(0,0),pads[138]];s.openAhead(b,2);
+    assert(!door.target,'touch and return');
+    b.path=[pads[138]];s.route.push({points:[pads[73]],actions:[]});
+    s.motion.yaw=0;s.openAhead(b,3);
+    assert(door.target&&door.position===door.accel&&s.motion.yaw===0,'open beyond an intermediate stop on first eligible tick without turning');
+    door.position=0;
+    assert(door.clipsBond(at(0,38),at(0,-38)),'swept collision with closed door');
+    door.position=45;
+    assert(!door.clear(b.radius)&&!door.clipsBond(at(-5,3),at(-5,-2))&&
+      door.clipsBond(at(4,4),at(4,-1)),'rotated leaf clears latch side first');
+    const shutter=s.doors.find(v=>v.vertical);
+    const a={...shutter.d,z:shutter.d.z+20,radius:b.radius},p={...a,z:a.z-40};
+    assert(shutter.clipsBond(a,p),'closed shutter');
+    shutter.position=shutter.perim;
+    assert(!shutter.clipsBond(a,p),'shutter clearance threshold');
+    for(const [start,end] of [[138,73],[73,138]]){
+      const trial=new Simulation([],{...settings,physics:true});
+      const m=trial.motion,player=trial.bond,gate=trial.doors.find(v=>v.d.i===15);
+      trial.people=[];trial.bodies=[player];
+      Object.assign(player,pads[start]);player.path=[pads[end]];
+      trial.route=[{points:[pads[end]],actions:[]}];
+      for(let i=0;i<230;i++)m.input(true);
+      const step=trial.motionStep;
+      let crossed=false,held=m.held;
+      trial.motionStep=function(b,m,g){
+        const before={x:b.x,z:b.z,t:b.t,radius:b.radius};
+        step.call(this,b,m,g);
+        assert(!gate.clipsBond(before,b),'no leaf penetration');
+        if(!crossed){
+          assert(m.held===++held&&m.boost===1.25,'sustained boost on contact');
+          if(World.crosses(before,b,gate.d)){
+            assert(gate.position>0&&gate.position<gate.max,'crossing before full swing');
+            crossed=true;
+          }
+        }
+      };
+      for(let i=0;i<30&&!crossed;i++){trial.tick+=dt;trial.advanceMotion();}
+      assert(crossed&&m.doorPressTicks>0&&m.boostTicks>0,'forced contact and crossing from both sides');
+    }
+  }
+
   checkPhysics();
   function checkPhysics(){
     // Physics is independent of fitted travel times, speed and per-leg jitter.
@@ -187,7 +244,7 @@ const straight=new BondMotion();
     const original=recordRoute('ace00');
     const timed=physicsTrial(original,2,40,true);
     for(const stop of original){stop.arrival=.1;stop.seconds=.02;}
-    assert(timed.boat>0&&timed.turnTicks>0&&timed.boostTicks>0&&timed.movingSpeed>timed.overallSpeed&&
+    assert(timed.boat>0&&timed.turnTicks>0&&timed.doorPressTicks>0&&timed.boostTicks>0&&timed.movingSpeed>timed.overallSpeed&&
       JSON.stringify(timed)===JSON.stringify(physicsTrial(original,12,0,false)),'physics playback and batch parity');
   }
   const schedule=compile([

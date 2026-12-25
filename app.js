@@ -175,7 +175,7 @@ function status(){
     '<div><b class="player">'+sim.escaped+' / '+sim.required+'</b><span>'+(sim.objective?displayTime(sim.objective):state)+'</span></div>';
   if(!$('logs').hidden){
     showReplayPace();
-    $('status').textContent=sim.item+' · '+displayTime(sim.doorWait)+' waiting for doors · '+sim.contests+' blocked landings · '+sim.detours+' detours · '+sim.hits+' guard shots · '+sim.rng.draws+' draws';
+    $('status').textContent=sim.item+' · '+displayTime(sim.doorWait)+' waiting for doors'+(sim.motion?' · '+(sim.motion.doorPressTicks||0)+' of '+(sim.motion.doorContactTicks||0)+' door contact ticks at full stick':'')+' · '+sim.contests+' blocked landings · '+sim.detours+' detours · '+sim.hits+' guard shots · '+sim.rng.draws+' draws';
     $('events').innerHTML=sim.events.slice(-200).reverse().map(e=>'<div><time>'+e.time.toFixed(2)+'</time>'+e.message+'</div>').join('');
   }
 }

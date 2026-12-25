@@ -144,14 +144,56 @@ class Door {
     this.target=this.max;this.closeAt=Infinity;
     return true;
   }
-  update(tick,bodies){
+  // propobj.c doorTestForInteract. Ignore the screen and angle gates.
+  // Infer adjoining rooms from either face of the US door pad.
+  static rooms=new Map();
+  inRange(b){
+    const d=this.d,x=b.x-d.x,z=b.z-d.z,y=propY(b);
+    if(x*x+z*z<(200*scale)**2&&Math.abs(y-(d.bottom+d.top)/2)<200*scale)return 'centre';
+    const pad=150*scale;
+    if(y<d.bottom-pad||y>d.top+pad)return;
+    const across=d.a.x===d.b.x;
+    // UsetupdestZ pads 87 and 88 have asymmetric depth bounds.
+    const axis=stage.doors[d.i],normal=z*axis[7]-x*axis[8];
+    if(Math.abs(across?z:x)>this.width/2+pad||
+      normal<-(d.pad===88?4:3)-pad||normal>(d.pad===87?4:3)+pad)return;
+    if(!Door.rooms.has(d)){
+      const rooms=new Set([World.tiles[d.t].room]);
+      for(const h of [-4,4]){
+        const q={x:d.x+(across?h:0),z:d.z+(across?0:h)};
+        for(const t of World.tiles)if(Math.abs(t.y-floorY(d))<30&&World.contains(t,q))rooms.add(t.room);
+      }
+      Door.rooms.set(d,rooms);
+    }
+    if(Door.rooms.get(d).has(World.tiles[b.t].room))return 'pad';
+  }
+  // Sweep the player's circle against the segment at this tick's angle.
+  // Keep the original half-thickness estimate and test both end caps.
+  clipsBond(b,p){
+    const d=this.d;
+    if(Math.abs(floorY(b)-floorY(d))>=85||this.position>=this.perim)return false;
+    const r=b.radius+1.125,box=this.width*1.5+r;
+    if(Math.abs(b.x-d.x)>box+Math.abs(p.x-b.x)||Math.abs(b.z-d.z)>box+Math.abs(p.z-b.z))return false;
+    const leaf=this.leaf();
+    if(World.crosses(b,p,leaf))return true;
+    const dist2=(a,u,v)=>{
+      const x=v.x-u.x,z=v.z-u.z;
+      const k=Math.min(1,Math.max(0,((a.x-u.x)*x+(a.z-u.z)*z)/(x*x+z*z||1)));
+      return (a.x-u.x-x*k)**2+(a.z-u.z-z*k)**2;
+    };
+    // If a moving leaf has caught the player, allow separation.
+    const limit=Math.min(r*r,dist2(b,leaf.a,leaf.b))-1e-7;
+    return dist2(p,leaf.a,leaf.b)<limit||dist2(leaf.a,b,p)<limit||dist2(leaf.b,b,p)<limit;
+  }
+
+  update(tick,bodies,ticks=dt){
     if(tick>this.closeAt){
       if(bodies.some(a=>!a.dead&&a.state!=='escaped'&&Math.abs(floorY(a)-floorY(this.d))<75&&
         World.dist(a,this.d)<this.width+a.radius))this.closeAt=tick+10;
       else{this.target=0;this.closeAt=Infinity;}
     }
     // chrobjApplySpeed in propobj.c integrates once per game tick.
-    for(let i=0;i<dt&&this.position!==this.target;i++){
+    for(let i=0;i<ticks&&this.position!==this.target;i++){
       const left=this.target-this.position,dir=Math.sign(left);
       let v=this.speed*dir;
       if(v>0&&Math.abs(left)<=v*v*.5/this.decel)v=Math.max(this.decel,v-this.decel);
@@ -377,7 +419,7 @@ class BondMotion {
     this.drive(run?1:0,run&&!forwardOnly?this.strafe:0);
   }
   drive(f,s){
-    this.turned=0;
+    this.lastInput=f;this.turned=0;
     this.stick+=Math.sign(s-this.stick);
     this.forward=.93*this.forward+.07*f*sprintForward*this.boost;
     this.side=.93*this.side+.07*this.stick*sprintSide;
@@ -403,7 +445,7 @@ class BondMotion {
     this.vz=scale*(this.forward*cs-this.side*sn);
     return Math.hypot(this.vx,this.vz);
   }
-  steer(b,goal,next,aim,stop){
+  steer(b,goal,next,aim,stop,pressing=false){
     if(!goal){
       // No translation lock. Let the last stick input decay during actions.
       this.input(false);
@@ -444,7 +486,8 @@ class BondMotion {
     const gain=stop||this.slow?6:3;
     const demand=signedUnit((vf+gain*(vf-this.forward))/top);
     // Keep the forward stick pegged through small course corrections.
-    const f=pace===max&&demand>.6&&!aim?1:demand;
+    const exit=b.exitDoor&&this.held&&d>35&&!aim&&!stop&&pace===max&&demand>0;
+    const f=(exit||pressing&&Math.cos(diff)>.25||pace===max&&demand>.6&&!aim)?1:demand;
     const lateral=(vs+gain*(vs-this.side))/sprintSide;
     const s=Math.abs(lateral)<.45?0:Math.sign(lateral);
     if(f*this.forward<0||s*this.side<0)this.brakeTicks++;
@@ -1058,9 +1101,88 @@ class Simulation {
     if(score>0)this.motion.slideTicks++;
     return best;
   }
+  plansCrossing(b,door){
+    const d=door.d,key=d.a.x===d.b.x?'x':'z';
+    let from=b,side=Math.sign(b[key]-d[key]),touch=false;
+    // Follow the live leg, including detours, and continue over nearby
+    // stop boundaries. Don't request a door for a later trip back here.
+    for(let i=this.index;i<this.route.length;i++){
+      for(const p of i===this.index?b.path:this.route[i].points){
+        const after=Math.sign(p[key]-d[key]);
+        if(World.crosses(from,p,d)){
+          if(after&&(!side||after!==side))return true;
+          touch=!after;
+        }else if(after)touch=false;
+        if(after)side=after;
+        if(Math.abs(floorY(p)-floorY(d))>=85||World.dist(p,d)>200*scale+door.width/2)return false;
+        from=p;
+      }
+    }
+    return touch;
+  }
+  openAhead(b,tick){
+    this.motion.doorTick=tick+1;
+    let approach=false;
+    for(const door of this.doors){
+      const d=door.d;
+      if(door.position!==door.max||!door.target){
+        const how=door.inRange(b);
+        if(how&&this.plansCrossing(b,door)){
+          if(door.request(b)&&this.record)this.events.push({time:tick/60,message:
+            'Opening door '+(d.i+1)+' · '+(World.dist(b,d)/scale).toFixed(1)+' units · '+how});
+          approach=true;
+        }
+      }
+      // Keep driving through the exit until the trailing edge clears the
+      // swing area. Steering corrections at the next node can otherwise
+      // briefly release the stick even on a straight passage.
+      if(door===b.pressing&&door.target&&door.position<door.max)approach=true;
+      if(door===b.exitDoor&&(!door.target||World.dist(b,d)>door.width+b.radius))b.exitDoor=null;
+      door.update(tick+1,this.bodies,1);
+    }
+    return approach;
+  }
+  doorStep(b,p,goal){
+    const door=this.doors.find(d=>d.clipsBond(b,p));
+    if(!door){b.waiting=null;b.pressing=null;return p;}
+    b.exitDoor=b.pressing=door;
+    const m=this.motion;
+    m.doorContactTicks=(m.doorContactTicks||0)+1;
+    if(m.lastInput===1)m.doorPressTicks=(m.doorPressTicks||0)+1;
+    // Advance to first contact, then allow the component parallel to the
+    // leaf. No extra movement budget or resets of the input filters.
+    let lo=0,hi=1,best=b;
+    const dx=p.x-b.x,dz=p.z-b.z;
+    for(let i=0;i<9;i++){
+      const f=(lo+hi)/2,q=this.legalStep(b,f*dx,f*dz,goal);
+      if(q&&!this.doors.some(d=>d.clipsBond(b,q))){best=q;lo=f;}else hi=f;
+    }
+    const leaf=door.leaf(),u=(leaf.b.x-leaf.a.x)/door.width,v=(leaf.b.z-leaf.a.z)/door.width;
+    const along=(dx*u+dz*v)*(1-lo);
+    if(Math.abs(along)>.001){
+      const q=this.legalStep(b,best.x-b.x+u*along,best.z-b.z+v*along,goal);
+      if(q&&!this.doors.some(d=>d.clipsBond(b,q))){best=q;m.slideTicks++;}
+    }
+    if(World.dist(b,best)<.05){
+      if(b.waiting!==door&&this.record)this.events.push({time:m.doorTick/60,message:'Waiting for door '+(door.d.i+1)});
+      b.waiting=door;this.doorWait++;
+    }else b.waiting=null;
+    return best;
+  }
+  logPassage(b,p){
+    for(const door of this.doors){
+      const d=door.d,key=d.a.x===d.b.x?'x':'z';
+      if(p[key]!==d[key]&&World.crosses(b,p,d))this.events.push({time:this.motion.doorTick/60,
+        message:'Through door '+(d.i+1)+' · '+(100*door.position/door.max).toFixed(1)+
+        '% open · '+this.motion.held+' ticks forward · ×'+this.motion.boost.toFixed(2)});
+    }
+  }
+
   motionStep(b,m,goal){
     let p=this.legalStep(b,m.vx,m.vz,goal)||this.slideStep(b,m.vx,m.vz,goal);
-    if(p===b||this.doorway(b,p,goal,1))return;
+    if(p===b)return;
+    p=this.doorStep(b,p,goal);
+    if(p===b)return;
     // Use a tangential glancing step at a guard. Keep the existing
     // narrow-passage contact rule and hard blocking by hostages.
     const guard=this.blocker(b,p,false,b,true);
@@ -1069,7 +1191,7 @@ class Simulation {
       const dot=((p.x-b.x)*nx+(p.z-b.z)*nz)/(nx*nx+nz*nz||1);
       if(dot<0){
         const q=this.legalStep(b,p.x-b.x-nx*dot,p.z-b.z-nz*dot,goal);
-        if(q&&World.dist(q,b)>.3&&!this.doors.some(d=>d.blocks(b,q)||d.obstructs(b,q))){
+        if(q&&World.dist(q,b)>.3&&!this.doors.some(d=>d.clipsBond(b,q))){
           p=q;b.bump=guard.bump=this.tick;b.nextBump=this.tick+30;
         }
       }
@@ -1082,7 +1204,7 @@ class Simulation {
       const nx=b.x-other.x,nz=b.z-other.z;
       const dot=((p.x-b.x)*nx+(p.z-b.z)*nz)/(nx*nx+nz*nz||1);
       const q=this.legalStep(b,p.x-b.x-nx*dot,p.z-b.z-nz*dot,goal);
-      if(q&&World.dist(q,b)>.05&&!this.blocker(b,q)&&!this.doors.some(d=>d.blocks(b,q)||d.obstructs(b,q)))p=q;
+      if(q&&World.dist(q,b)>.05&&!this.blocker(b,q)&&!this.doors.some(d=>d.clipsBond(b,q)))p=q;
       else{
         if(b.path.length&&++m.blocked>=6){
           m.blocked=0;
@@ -1091,6 +1213,7 @@ class Simulation {
         return;
       }
     }
+    if(this.record)this.logPassage(b,p);
     m.blocked=0;
     b.dx=m.vx/(this.speed||1);b.dz=m.vz/(this.speed||1);
     Object.assign(b,p);b.blocked=0;
@@ -1163,15 +1286,14 @@ class Simulation {
           if(around.length>1){b.path.splice(0,1,...around);i--;continue;}
         }
       }
+      const approach=this.openAhead(b,this.tick-dt+i);
       const x=b.x,z=b.z;
       // Carry inputs across a fly-through stop, including weapon recovery.
       // Only the scheduler can advance the route and trigger actions.
       const through=!goal&&!brake&&next&&World.dist(b,next)>8&&World.walkable(b,next,b.radius);
       const target=goal||(through?next:null);
-      // Face down the passage while a door opens for an approach shot.
-      // Turning toward a live actor and firing still require actual sight.
-      const look=aim||(b.waiting&&approachKill(act)?goal:null);
-      this.speed=m.steer(b,target,goal?next:null,look,b.path.length===1&&brake);
+      const pressing=approach&&target&&!(b.path.length===1&&brake&&World.dist(b,target)<35);
+      this.speed=m.steer(b,target,goal?next:null,aim,b.path.length===1&&brake,pressing);
       if(target||this.speed>1e-5)m.travelTicks++;
       if(this.speed>1e-5)this.motionStep(b,m,target||stop.points.at(-1));
       if(aim)m.face(bearing(b,aim),true);
@@ -1556,7 +1678,8 @@ class Simulation {
       this.lines=this.lines.filter(l=>l.until>this.tick);
       this.landings=this.landings.filter(l=>l.until>this.tick);
     }
-    for(const d of this.doors)d.update(this.tick,this.bodies);
+    if(!this.motion||!this.route[this.index]||this.tick<this.holdUntil)
+      for(const d of this.doors)d.update(this.tick,this.bodies);
     const shots=this.shots;
     this.player();
     if(this.tracker)this.resolveTracker();
@@ -1582,6 +1705,7 @@ class Simulation {
     if(this.motion){
       const m=this.motion;
       Object.assign(row,{physics:true,speed:null,jitter:null,turnTicks:m.turnTicks,slideTicks:m.slideTicks,brakeTicks:m.brakeTicks,
+        doorPressTicks:m.doorPressTicks||0,doorContactTicks:m.doorContactTicks||0,
         aimTicks:m.aimTicks,strafeChanges:m.switches,
         turnDegrees:m.turnRadians*180/Math.PI,boostTicks:m.boostTicks,
         movingSpeed:m.distance/scale/(m.movingTicks||1),travelSpeed:m.distance/scale/(m.travelTicks||1),

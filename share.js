@@ -2,7 +2,7 @@
 
 // Increment the model ID for changes that can affect seeded results.
 // The fragment version describes the encoding, independent of the model.
-const modelId='9', fragmentPrefix='#r=2.',legacyPrefix='#r=1.';
+const modelId='9.1', fragmentPrefix='#r=2.',legacyPrefix='#r=1.';
 const publishedSite='https://onslatt.github.io/frigate-route-lab/';
 const maxLinkData=131072, maxRouteBytes=1024*1024;
 
