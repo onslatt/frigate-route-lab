@@ -5,7 +5,8 @@ function download(name,data,type){
   a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }
 let routeName='';
-autoPresets.aceSA={"version":1,"preset":"aceSA","name":"Perfect Ace SA 0-57 video","target":57,"settings":{"difficulty":"SA","seed":2689159309,"intro":false,"physics":true,"previous":0,"burst":3,"speed":5.5,"jitter":0,"limit":180},"route":[{"x":-302,"z":-588,"t":152,"seconds":0,"actions":[]},{"x":-234,"z":-890,"t":167,"seconds":0,"actions":[]},{"x":-240,"z":-991,"t":1712,"seconds":0,"actions":[{"type":"kill","id":8,"shots":1,"part":"head","onSight":true}]},{"x":-270,"z":-1651,"t":399,"seconds":0,"actions":[{"type":"equip","item":"Tracker","seconds":0},{"type":"bug"},{"type":"quick"},{"type":"quick"},{"type":"wait","seconds":0.83},{"type":"switch","item":"D5K"}]},{"x":-153,"z":-1563,"t":1671,"seconds":0,"actions":[{"type":"kill","id":15,"shots":3,"part":"chest","onSight":true},{"type":"kill","id":16,"shots":2,"part":"chest","onSight":true}]},{"x":-133,"z":-1258,"t":1652,"seconds":0,"actions":[{"type":"kill","id":9,"shots":1,"part":"head","onSight":true}]},{"x":229,"z":-987,"t":1620,"seconds":0,"actions":[]},{"x":-236,"z":-1275,"t":1456,"seconds":0,"actions":[{"type":"kill","id":31,"shots":1,"part":"head","onSight":true}]},{"x":-194,"z":-1579,"t":937,"seconds":0,"actions":[{"type":"kill","id":19,"shots":1,"part":"head","onSight":true}]},{"x":-269,"z":-1308,"t":1299,"seconds":0,"actions":[{"type":"kill","id":20,"shots":3,"part":"head","onSight":true}]},{"x":194,"z":-1091,"t":1251,"seconds":0,"actions":[{"type":"kill","id":22,"shots":1,"part":"head","onSight":true}]},{"x":196,"z":-1175,"t":1093,"seconds":0,"actions":[{"type":"kill","id":24,"shots":3,"part":"chest","onSight":true}]},{"x":186,"z":-1569,"t":1078,"seconds":0,"actions":[{"type":"equip","item":"Defuser","seconds":0}]},{"x":188,"z":-1663,"t":724,"seconds":0,"actions":[]},{"x":165,"z":-2040,"t":711,"seconds":0,"actions":[{"type":"defuse","target":"engine"}]},{"x":264,"z":-1395,"t":1080,"seconds":0,"actions":[]},{"x":140,"z":-1127,"t":1440,"seconds":0,"actions":[{"type":"wait","seconds":0.5}]},{"x":-158,"z":-1275,"t":1405,"seconds":0,"actions":[{"type":"switch","item":"Phantom"},{"type":"miss","mode":"approach","shots":5,"interval":10}]},{"x":229,"z":-987,"t":1620,"seconds":0,"actions":[{"type":"miss","mode":"approach","shots":13,"interval":10}]},{"x":237,"z":-285,"t":49,"seconds":0,"actions":[]},{"x":187,"z":-108,"t":1816,"seconds":0,"actions":[{"type":"kill","id":1,"shots":3,"part":"chest","onSight":true}]},{"x":60,"z":-68,"t":1819,"seconds":0,"actions":[{"type":"equip","item":"Defuser","seconds":0},{"type":"defuse","target":"bridge"}]},{"x":-237,"z":-284,"t":171,"seconds":0,"actions":[]},{"x":-436,"z":126,"t":12,"seconds":0,"actions":[]}]};
+autoPresets.aceSA=videoSA;
+autoPresets.aceHold={"version":2,"preset":"aceHold","name":"00A ace00-hold","target":63,"settings":{"difficulty":"00A","intro":false,"physics":true,"speed":12.288462771174816,"jitter":0,"seed":3302569611,"limit":180,"previous":0,"burst":3},"route":[{"x":15,"z":105,"t":264,"seconds":0,"actions":[{"type":"switch","item":"PP7"},{"type":"miss","shots":4,"mode":"approach"},{"type":"switch","item":"D5K"}]},{"x":229,"z":-987,"t":1620,"seconds":0,"actions":[{"type":"miss","shots":1}]},{"x":-236,"z":-1275,"t":1456,"seconds":0,"actions":[]},{"x":-194,"z":-1579,"t":937,"seconds":0,"actions":[{"type":"miss","shots":1}]},{"x":-269,"z":-1308,"t":1299,"seconds":0,"actions":[{"type":"kill","id":20,"shots":6,"part":"chest"}]},{"x":194,"z":-1091,"t":1251,"seconds":0,"actions":[{"type":"kill","id":22,"shots":1,"part":"chest","onSight":true}]},{"x":196,"z":-1175,"t":1093,"seconds":0,"actions":[{"type":"kill","id":24,"shots":3,"part":"chest"}]},{"x":186,"z":-1569,"t":1078,"seconds":0,"actions":[]},{"x":188,"z":-1663,"t":724,"seconds":0,"actions":[{"type":"equip","item":"Defuser","seconds":0}]},{"x":165,"z":-2040,"t":711,"seconds":0,"actions":[{"type":"defuse","target":"engine"},{"type":"switch","item":"Phantom"}]},{"x":264,"z":-1395,"t":1080,"seconds":0,"actions":[{"type":"miss","shots":4,"mode":"floor"}]},{"x":140,"z":-1127,"t":1440,"seconds":0,"actions":[{"type":"wait","seconds":1.5}]},{"x":-158,"z":-1275,"t":1405,"seconds":0,"actions":[]},{"x":229,"z":-987,"t":1620,"seconds":0,"actions":[{"type":"switch","item":"D5K"},{"type":"kill","id":11,"shots":4,"part":"chest"}]},{"x":234,"z":-1260,"t":1627,"seconds":0,"actions":[{"type":"kill","id":10,"shots":3,"part":"chest"}]},{"x":-133,"z":-1258,"t":1652,"seconds":0,"actions":[{"type":"kill","id":9,"shots":3,"part":"chest"}]},{"x":-131,"z":-1345,"t":1667,"seconds":0,"actions":[{"type":"kill","id":15,"shots":4,"part":"chest"}]},{"x":-153,"z":-1563,"t":1671,"seconds":0,"actions":[{"type":"kill","id":8,"shots":3,"part":"chest"}]},{"x":-270,"z":-1651,"t":399,"seconds":0,"actions":[{"type":"equip","item":"Tracker","seconds":0},{"type":"bug"},{"type":"quick"},{"type":"quick"},{"type":"wait","seconds":0.83},{"type":"switch","item":"D5K"}]},{"x":-234,"z":-890,"t":167,"seconds":0,"actions":[]},{"x":-237,"z":-284,"t":171,"seconds":0,"actions":[{"type":"switch","item":"Phantom"}]},{"x":-176,"z":-114,"t":1833,"seconds":0,"actions":[{"type":"kill","id":1,"shots":4,"part":"chest"}]},{"x":60,"z":-68,"t":1819,"seconds":0,"actions":[{"type":"equip","item":"Defuser","seconds":0},{"type":"defuse","target":"bridge"}]},{"x":-237,"z":-284,"t":171,"seconds":0,"actions":[]},{"x":-436,"z":126,"t":12,"seconds":0,"actions":[]}]};
 presets.aceSA={...presets.aceSA,name:'SA · 0:57 · Perfect Ace (video)'};
 const isPreset=key=>Object.hasOwn(presets,key)||Object.hasOwn(autoPresets,key);
 function plan(){
@@ -49,7 +50,7 @@ function validateRoute(data){
       if(a.fireWide!=null&&(a.type!=='kill'||typeof a.fireWide!=='boolean'))throw Error('Invalid fallback shot');
       if(a.mode!=null&&(a.type!=='miss'||!['wide','floor','approach'].includes(a.mode)))throw Error('Invalid shot mode');
       if(a.shots!=null&&(!Number.isInteger(a.shots)||a.shots<1||a.shots>maxShots))throw Error('Invalid shot count');
-      if(!(a.type==='miss'||a.type==='quick'||a.type==='bug'||a.type==='defuse'&&['bridge','engine'].includes(a.target)||
+      if(!(a.type==='strafe'||a.type==='miss'||a.type==='quick'||a.type==='bug'||a.type==='defuse'&&['bridge','engine'].includes(a.target)||
         a.type==='switch'&&typeof a.item==='string'&&Object.hasOwn(sound,a.item)||
         a.type==='wait'&&validDuration(a.seconds)||
         a.type==='equip'&&validDuration(a.seconds)&&items.includes(a.item)&&(a.ticks==null||Number.isInteger(a.ticks)&&a.ticks>=0&&a.ticks<=36000)||
@@ -114,7 +115,8 @@ $('batch').onclick=()=>{
 };
 for(const [key,preset] of Object.entries(presets))$('preset').add(new Option(preset.name,key));
 const benchmarkGroup=document.createElement('optgroup');
-benchmarkGroup.label='Benchmark · auto pace';
+benchmarkGroup.label='Benchmarks';
+benchmarkGroup.append(new Option('00A · 1:03 · Perfect Ace (tracker hold)','aceHold'));
 benchmarkGroup.append(new Option('00A · 1:03 · Perfect Ace (auto)','aceAuto'));
 $('preset').append(benchmarkGroup);
 const custom=new Option('Custom route','');custom.disabled=true;$('preset').add(custom);
@@ -141,7 +143,7 @@ $('preset').onchange=$('demo').onclick=()=>{
   if(key.startsWith('saved:'))return loadSavedRoute(key);
   if(Object.hasOwn(autoPresets,key)){
     const preset=structuredClone(autoPresets[key]);
-    if($('movement').value==='physics')preset.settings.physics=true;
+    preset.settings.physics=$('movement').value==='physics';
     restore(preset);
   }
   else loadRoute(recordRoute(key),key);
@@ -313,7 +315,7 @@ $('start').onclick=async()=>{
   };
   $('batchState').textContent='Simulating 0 / '+n;
   if(location.protocol!=='file:'&&window.Worker){
-    worker=new Worker('worker.js?v=9.1');
+    worker=new Worker('worker.js?v=9.2');
     worker.onmessage=e=>receive(e.data);
     worker.onerror=()=>finishBatch('Worker failed');
     worker.postMessage({n,snapshot});return;
@@ -470,18 +472,19 @@ $('csv').onclick=()=>{
   download('frigate-'+snapshot.settings.difficulty+'-'+source+'-'+snapshot.settings.seed+'.csv',
     batchCSV(rows.map(r=>({...r,speed:r.speed==null?null:r.speed/scale,physics:!!snapshot.settings.physics,preset:source}))),'text/csv');
 };
+if(new URLSearchParams(location.search).get('movement')==='timed')$('movement').value='timed';
 update();fit();
-const searchParams=new URLSearchParams(location.search),initialStrategy=searchParams.get('strategy');
+const searchParams=new URLSearchParams(location.search),initialStrategy=searchParams.get('strategy')??(searchParams.get('movement')==='timed'?'ace00':'aceHold');
 if(!location.hash&&Object.hasOwn(autoPresets,initialStrategy)){
   const initial=structuredClone(autoPresets[initialStrategy]);
   const speed=Number(searchParams.get('speed'));
   if([4.5,4.6,4.7,4.8,4.9,5,5.25,5.5].includes(speed))initial.settings.speed=speed;
   const pace=Number(searchParams.get('pace'));
   if(pace*scale>=1&&pace*scale<=12)initial.settings.speed=pace*scale;
-  if(searchParams.get('movement')==='physics')initial.settings.physics=true;
+  initial.settings.physics=searchParams.get('movement')!=='timed';
   restore(initial);
-}else if(!location.hash&&searchParams.get('movement')==='physics'&&Object.hasOwn(presets,initialStrategy)){
-  $('movement').value='physics';
+}else if(!location.hash&&Object.hasOwn(presets,initialStrategy)){
+  $('movement').value=searchParams.get('movement')==='timed'?'timed':'physics';
   loadRoute(recordRoute(initialStrategy),initialStrategy);
 }
 requestAnimationFrame(frame);

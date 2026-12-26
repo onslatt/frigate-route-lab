@@ -2,7 +2,7 @@
 
 // Increment the model ID for changes that can affect seeded results.
 // The fragment version describes the encoding, independent of the model.
-const modelId='9.1', fragmentPrefix='#r=2.',legacyPrefix='#r=1.';
+const modelId='9.2', fragmentPrefix='#r=2.',legacyPrefix='#r=1.';
 const publishedSite='https://onslatt.github.io/frigate-route-lab/';
 const maxLinkData=131072, maxRouteBytes=1024*1024;
 
@@ -115,6 +115,7 @@ function packBytes([id,changes,rows]){
     else{word(65535);real(n);}
   }
   function action(a){
+    if(a.type==='strafe'){bytes.push(0xa1);return;}
     const type=actionFields.findIndex(([name])=>name===a.type);
     const fields=actionFields[type].slice(1);
     const mask=fields.reduce((m,k,i)=>a[k]==null?m:m|(1<<i),0);
@@ -176,7 +177,9 @@ function unpackBytes(bytes){
   const real=()=>{const value=view.getFloat64(offset);offset+=8;return value;};
   const time=()=>{const n=word();return n===65535?real():n/100;};
   function action(){
-    const code=byte(),[type,...fields]=actionFields[code>>5],a={type};
+    const code=byte();
+    if(code===0xa1)return {type:'strafe'};
+    const [type,...fields]=actionFields[code>>5],a={type};
     if((code&31)>=(1<<fields.length))invalid();
     fields.forEach((k,i)=>{
       if(!(code&(1<<i)))return;

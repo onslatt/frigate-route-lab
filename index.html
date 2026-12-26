@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-theme="light"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Frigate · Route lab</title><link rel="stylesheet" href="style.css?v=9.1">
+<title>Frigate · Route lab</title><link rel="stylesheet" href="style.css?v=9.2">
 </head><body>
 <header>
   <div class="brand">
@@ -48,10 +48,9 @@
 <button id="keepRoute">Save to editor</button></div>
 <p id="versionNotice" role="status" hidden></p>
 <div class="row"><strong id="count"></strong><span class="flex"></span><button id="example">All six</button><button id="clear">Clear</button></div>
-<div class="row"><label>Movement <select id="movement"><option value="timed">Route timing</option><option value="physics">Realistic physics</option></select></label></div>
-<p id="physicsNote" hidden>Model 9.1 · Bond opens doors in range along the route and pushes through as the gap clears. The dotted line shows the plan. The solid trail shows where Bond actually moved. He carries momentum and slides at walls. Actions and waits apply. Leg timings and arrival targets are ignored.</p>
+<div class="row"><label>Movement <select id="movement"><option value="timed">Route timing</option><option selected value="physics">Realistic physics</option></select></label></div>
 <label><input type="checkbox" id="intro"> T1 wounded in intro (2.3) · pursues Bond</label>
-<p id="help">Click to add a stop. Drag to move it. Select a stop twice to clear the highlight. Click a guard to target it. Shift-click under a marker.</p>
+<details><summary aria-label="Editing help" title="Editing help">?</summary><p id="help">Click to add a stop. Drag to move it. Select a stop twice to clear the highlight. Click a guard to target it. Shift-click under a marker.</p><p>Change strafe sets the opposite side for the next leg. In physics, clear Fire on approach to shoot at the stop.</p></details><p id="loadout" class="danger" role="alert" hidden></p>
 <div id="stops"></div>
 <div id="edit"></div>
 <details><summary>Run settings</summary>
@@ -69,7 +68,7 @@
 <div id="paceReadout"></div>
 <div id="status"></div><div id="events"></div></section>
 <section id="results" hidden>
-<h2>Escape distribution</h2><p>Mission seconds to the fourth escape on SA or fifth on 00A. Model estimates only.</p>
+<h2>Escape distribution</h2><details><summary aria-label="Results help">?</summary><p>Seconds to the fourth escape on SA or fifth on 00A. Model estimates only.</p></details>
 <div class="row"><label>Trials <input type="number" id="runs" min="1" max="10000" value="25"></label><label>Target · s <input type="number" id="target" min="0" max="600" step=".01" value="63"></label></div>
 <div class="row"><button class="primary" id="start">Run batch</button><button id="cancel" hidden>Stop</button></div>
 <progress id="progress" value="0"></progress><p id="batchState">Consecutive seeds, starting at the displayed seed.</p>
@@ -136,7 +135,7 @@
 <p id="compareNote"></p><div id="pinned"></div>
 <p>Edit a name to distinguish routes. Comparisons clear on reload.</p>
 </dialog>
-<script src="stage.js"></script><script src="world.js?v=9.1"></script><script src="simulation.js?v=9.1"></script><script src="app.js?v=9.1"></script>
-<script src="statistics.js"></script><script src="strategies.js?v=9.1"></script><script src="runner.js?v=9.1"></script><script src="share.js?v=9.1"></script>
-<script src="offline-routes.js?v=9.1"></script><script src="strategy-library.js?v=9.1"></script>
+<script src="stage.js"></script><script src="world.js?v=9.2"></script><script src="simulation.js?v=9.2"></script><script src="app.js?v=9.2"></script>
+<script src="statistics.js"></script><script src="strategies.js?v=9.2"></script><script src="runner.js?v=9.2"></script><script src="share.js?v=9.2"></script>
+<script src="offline-routes.js?v=9.2"></script><script src="strategy-library.js?v=9.2"></script>
 </body></html>

@@ -96,7 +96,7 @@ function showSpeedUnits(){
   const v=+$('speed').value,j=+$('jitter').value/100;
   const physics=$('movement').value==='physics';
   $('speed').disabled=$('jitter').disabled=$('timingNote').hidden=physics;
-  $('physicsNote').hidden=!physics;
+  $('speedUnits').hidden=physics;
   $('speedUnits').textContent=physics?'Physics determines travel speed. The bonus builds after 3 seconds of sustained forward input.':
     'Automatic travel · '+(j?(v*(1-j)).toFixed(2)+'–'+(v*(1+j)).toFixed(2):v.toFixed(2))+' units/tick.';
 }
@@ -238,11 +238,19 @@ function previewTiming(stop,index){
 function edit(){
   cancelAnimationFrame(previewFrame);
   const s=route[selected];
+  let heldItem='D5K';
+  const warnings=[];
+  for(const [i,p] of route.entries())for(const a of p.actions){
+    if(a.type==='equip'||a.type==='switch')heldItem=a.item;
+    if(a.type==='kill'&&!sound[heldItem])warnings.push('Stop '+(i+1)+' · '+label(a.id)+' · '+heldItem+' equipped. Select a gun before firing.');
+  }
+  $('loadout').hidden=!warnings.length;
+  $('loadout').textContent=warnings.join(' ');
   $('count').textContent=route.length+' waypoints';
   $('stops').innerHTML=compiled.map((p,i)=>'<button class="stop '+(i===selected?'on':'')+'" aria-pressed="'+(i===selected)+'" data-i="'+i+'"><b>'+(i+1)+'</b><span>'+
     names[tiles[p.t].deck]+' · '+(p.actions.map(a=>a.type==='kill'?label(a.id)+' ×'+defaultShots(a):
       a.type==='miss'?(a.mode==='approach'?'Moving':a.mode==='floor'?'Floor':'Miss')+' ×'+defaultShots(a):
-      a.type==='wait'?'Wait '+a.seconds+'s':['switch','equip'].includes(a.type)?a.item:a.type).join(', ')||'Move')+
+      a.type==='strafe'?'Change strafe':a.type==='wait'?'Wait '+a.seconds+'s':['switch','equip'].includes(a.type)?a.item:a.type).join(', ')||'Move')+
     '</span><em>'+(sim.motion?Math.round(p.length/scale)+' units':(p.arrival!=null?'At '+p.arrival.toFixed(2):(p.seconds||p.length/sim.cfg.speed/60).toFixed(2))+'s')+'</em></button>').join('');
   $('edit').replaceChildren();
   if(!s)return;
@@ -252,7 +260,7 @@ function edit(){
     '<label>Travel · s <input id="duration" min="0" max="600" step=".01" type="number" value="'+s.seconds+'"></label></div>'+
     '<div id="legInfo"></div><div id="legWarning" role="status"></div>'+
     (sim.motion?'':'<em>Clear arrival to edit travel. Zero travel uses auto speed.</em>')+
-    '<h3>Waypoint actions</h3><div id="actions"></div><div class="row"><button id="kill">+ Kill</button><button id="miss">+ Miss</button><button id="cycle">+ Cycle gun</button><button id="wait">+ Wait</button><button id="equip">+ Watch</button><button id="quick">+ Quick pause</button><button id="bug">+ Bug throw</button><button id="defuse">+ Defuse</button></div>';
+    '<h3>Waypoint actions</h3><div id="actions"></div><div class="row"><button id="kill">+ Kill</button><button id="miss">+ Miss</button><button id="strafe" title="Set the opposite strafe for the next leg in physics">+ Change strafe</button><button id="cycle">+ Cycle gun</button><button id="wait">+ Wait</button><button id="equip">+ Watch</button><button id="quick">+ Quick pause</button><button id="bug">+ Bug throw</button><button id="defuse">+ Defuse</button></div>';
   $('duration').onchange=e=>{s.seconds=clamp(e.target.value);update();};
   previewTiming(s,selected);
   for(const [id,delta] of [['earlier',-1],['later',1]]){
@@ -273,6 +281,7 @@ function edit(){
     $('actions').querySelectorAll('.victim')[s.actions.filter(a=>a.type==='kill').length-1].focus();
   };
   $('miss').onclick=()=>add({type:'miss'});
+  $('strafe').onclick=()=>add({type:'strafe'});
   $('cycle').onclick=()=>add({type:'switch',item:'D5K'});
   $('wait').onclick=()=>add({type:'wait',seconds:1});
   $('equip').onclick=()=>add({type:'equip',item:'PP7',seconds:0});
@@ -282,7 +291,7 @@ function edit(){
   let pauses=sim.cfg.previous+route.slice(0,selected).flatMap(r=>r.actions).filter(a=>['quick','equip'].includes(a.type)).length;
   s.actions.forEach((a,i)=>{
     const el=document.createElement('div');el.className='row action';
-    el.innerHTML='<span>'+(a.type==='kill'?'Kill '+label(a.id):({switch:'Cycle',equip:'Watch',miss:'',wait:'Wait',quick:'Quick pause · '+displayTime(quickTicks),bug:'Bug throw',defuse:'Defuse'})[a.type])+'</span>';
+    el.innerHTML='<span>'+(a.type==='kill'?'Kill '+label(a.id):({strafe:'Change strafe',switch:'Cycle',equip:'Watch',miss:'',wait:'Wait',quick:'Quick pause · '+displayTime(quickTicks),bug:'Bug throw',defuse:'Defuse'})[a.type])+'</span>';
     if(a.type==='kill'){
       const target=document.createElement('select');
       target.className='victim';target.setAttribute('aria-label','Kill target');
@@ -322,7 +331,7 @@ function edit(){
     }
     if(a.type==='kill'){
       const field=document.createElement('label'),toggle=document.createElement('input');
-      toggle.type='checkbox';toggle.checked=!!approachKill(a);toggle.disabled=!!a.ignoreSight;
+      toggle.type='checkbox';toggle.checked=!!sim.movingShot(a);toggle.disabled=!!a.ignoreSight;
       toggle.onchange=()=>{a.onSight=toggle.checked;update();};
       field.title='In physics, turn and steer once the guard is visible. Leave unchecked to aim only at the stop.';
       field.append(toggle,' Fire on approach');el.append(field);

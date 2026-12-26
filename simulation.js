@@ -263,7 +263,8 @@ const presetsV2={
   introSA:{name:'SA 0:54 2.3 Strategy',difficulty:'SA',target:54,intro:true}
 };
 const presets={...presetsV2,introSA:{...presetsV2.introSA,name:'SA · 0:54 · Intro (2.3)'}};
-function recordRoute(key='ace00'){return recordRouteV2(key);}
+const videoSA={"version":2,"preset":"aceSA","name":"Perfect Ace SA 0-57 video matched","target":57,"settings":{"difficulty":"SA","intro":false,"physics":true,"speed":12.288462771174816,"jitter":0,"seed":2689159309,"limit":180,"previous":0,"burst":3},"route":[{"x":-302,"z":-588,"t":152,"seconds":0,"actions":[]},{"x":-234,"z":-890,"t":167,"seconds":0,"actions":[]},{"x":-240,"z":-991,"t":1712,"seconds":0,"actions":[{"type":"kill","id":8,"shots":1,"part":"head","onSight":true}]},{"x":-270,"z":-1651,"t":399,"seconds":0,"actions":[{"type":"equip","item":"Tracker","seconds":0},{"type":"bug"},{"type":"quick"},{"type":"quick"},{"type":"wait","seconds":0.83},{"type":"switch","item":"D5K"}]},{"x":-72.53097425653449,"z":-1532.8285792474217,"t":1671,"seconds":0,"actions":[{"type":"kill","id":15,"shots":3,"part":"chest","onSight":true}]},{"x":-133,"z":-1258,"t":1652,"seconds":0,"actions":[{"type":"kill","id":9,"shots":1,"part":"head","onSight":true}]},{"x":229,"z":-987,"t":1620,"seconds":0,"actions":[]},{"x":-236,"z":-1275,"t":1456,"seconds":0,"actions":[{"type":"kill","id":30,"shots":1,"part":"head","onSight":true}]},{"x":-194,"z":-1579,"t":937,"seconds":0,"actions":[{"type":"kill","id":19,"shots":1,"part":"head","onSight":true}]},{"x":-219.49426338988042,"z":-1254.0800274215417,"t":1290,"seconds":0,"actions":[{"type":"kill","id":20,"shots":3,"part":"head","onSight":true}]},{"x":201.19149360434182,"z":-965.4627691820265,"t":1234,"seconds":0,"actions":[{"type":"kill","id":22,"shots":1,"part":"head","onSight":true}]},{"x":196,"z":-1175,"t":1093,"seconds":0,"actions":[{"type":"kill","id":24,"shots":3,"part":"chest","onSight":true}]},{"x":186,"z":-1569,"t":1078,"seconds":0,"actions":[{"type":"equip","item":"Defuser","seconds":0}]},{"x":188,"z":-1663,"t":724,"seconds":0,"actions":[]},{"x":165,"z":-2040,"t":711,"seconds":0,"actions":[{"type":"defuse","target":"engine"}]},{"x":264,"z":-1395,"t":1080,"seconds":0,"actions":[]},{"x":140,"z":-1127,"t":1440,"seconds":0,"actions":[{"type":"wait","seconds":0.5}]},{"x":-158,"z":-1275,"t":1405,"seconds":0,"actions":[{"type":"switch","item":"Phantom"},{"type":"miss","mode":"approach","shots":5,"interval":10}]},{"x":229,"z":-987,"t":1620,"seconds":0,"actions":[{"type":"miss","mode":"approach","shots":13,"interval":10}]},{"x":237,"z":-285,"t":49,"seconds":0,"actions":[]},{"x":187,"z":-108,"t":1816,"seconds":0,"actions":[{"type":"kill","id":1,"shots":3,"part":"chest","onSight":true}]},{"x":60,"z":-68,"t":1819,"seconds":0,"actions":[{"type":"equip","item":"Defuser","seconds":0},{"type":"defuse","target":"bridge"}]},{"x":-237,"z":-284,"t":171,"seconds":0,"actions":[]},{"x":-436,"z":126,"t":12,"seconds":0,"actions":[]}]};
+function recordRoute(key='ace00'){return key==='aceSA'?structuredClone(videoSA.route):recordRouteV2(key);}
 function recordRouteV2(key){
   const kill=(id,shots)=>({type:'kill',id,shots,part:'chest',
     ...(id===22?{onSight:true}:{})});
@@ -445,12 +446,45 @@ class BondMotion {
     this.vz=scale*(this.forward*cs-this.side*sn);
     return Math.hypot(this.vx,this.vz);
   }
+  // The ramp has two narrow flights joined by a 180 degree landing.
+  // Steer by position on the STAN floor. All displacement still goes
+  // through the ordinary yaw, acceleration and swept collision checks.
+  ramp(b,goal){
+    const room=World.tiles[b.t].room;
+    if(room!==boatRoom&&room!==rampRoom||!b.path?.length||this.slow||this.manual)return;
+    const end=b.path.at(-1);
+    if([boatRoom,rampRoom].includes(World.tiles[end.t].room))return;
+    const {x,z}=b,offset=Math.atan2(sprintSide,sprintForward);
+    let sign=-1,heading;
+    if(room===boatRoom||b.t===0||b.t===1){
+      heading=z<180?.23:z<218?1.15:.18;
+    }else if(b.t===2||b.t===3||b.t>=8&&x<-368){
+      if(z<304)heading=Math.atan2(-387-x,36);
+      else heading=2.6;
+      if(z>337)sign=1;
+    }else{
+      sign=1;
+      heading=z>178?Math.PI-Math.atan2(-350-x,38):z>114?1.68:2.25;
+    }
+    if(this.goal==null)this.strafe=sign;
+    if(this.strafe!==sign){this.strafe=sign;this.switches++;}
+    this.goal=goal;
+    const yaw=heading-sign*offset;
+    this.yaw??=yaw;
+    this.drive(1,sign);
+    this.face(yaw);
+    return this.velocity();
+  }
   steer(b,goal,next,aim,stop,pressing=false){
     if(!goal){
       // No translation lock. Let the last stick input decay during actions.
       this.input(false);
       if(aim)this.face(bearing(b,aim),true);
       return this.velocity();
+    }
+    if(!aim&&!stop){
+      const speed=this.ramp(b,goal);
+      if(speed!=null)return speed;
     }
     const d=World.dist(b,goal),heading=bearing(b,goal);
     const top=sprintForward*this.boost,offset=Math.atan2(sprintSide,top);
@@ -465,8 +499,14 @@ class BondMotion {
     const desired=heading+lead;
     if(this.goal!==goal){
       this.goal=goal;
-      const error=sign=>Math.abs(angleDiff(desired-sign*offset-this.yaw));
-      if(error(-this.strafe)+.72<error(this.strafe)){
+      // Compare both feasible strafe headings. Include the facing needed
+      // for the next burst and the time to reverse a loaded side input.
+      const error=sign=>{
+        const angle=desired-sign*offset;
+        return Math.abs(angleDiff(angle-this.yaw))+
+          (this.focus?.alive?1.1*Math.abs(angleDiff(angle-this.focus.bearing)):0);
+      };
+      if(!this.manual&&error(-this.strafe)+.28+.4*Math.abs(this.side)/sprintSide<error(this.strafe)){
         this.strafe*=-1;this.switches++;
       }
     }
@@ -478,8 +518,9 @@ class BondMotion {
     const bendLoss=Math.max(0,1-Math.cos(bend));
     let pace=max;
     if(stop)pace=Math.min(max,d/(scale*5));
-    else if(bendLoss>.15)pace=Math.min(max,max/(1+bendLoss)+d/(scale*7));
+    else if(bendLoss>.65)pace=Math.min(max,max/(1+bendLoss)+d/(scale*7));
     if(this.slow)pace=Math.min(pace,Math.max(1.2,d/(scale*6)),5);
+    pace=Math.min(pace,this.shotPace??Infinity);
     const vf=Math.cos(diff)*pace,vs=Math.sin(diff)*pace;
     // Full strafe on straights. Approximate intermediate lateral demands
     // by pulsing a digital button rather than assigning lateral velocity.
@@ -487,9 +528,12 @@ class BondMotion {
     const demand=signedUnit((vf+gain*(vf-this.forward))/top);
     // Keep the forward stick pegged through small course corrections.
     const exit=b.exitDoor&&this.held&&d>35&&!aim&&!stop&&pace===max&&demand>0;
-    const f=(exit||pressing&&Math.cos(diff)>.25||pace===max&&demand>.6&&!aim)?1:demand;
+    const cruise=!this.slow&&pace===max&&Math.cos(diff)>(this.held?-.32:.22);
+    const flow=next&&this.held&&!this.slow&&!stop&&!aim&&d<30&&
+      Math.cos(angleDiff(bearing(b,next)-predicted))>-.35&&(d<9||Math.abs(bend)<2.25);
+    const f=(flow||exit||pressing&&Math.cos(diff)>.25&&this.shotPace>=max||cruise)?1:demand;
     const lateral=(vs+gain*(vs-this.side))/sprintSide;
-    const s=Math.abs(lateral)<.45?0:Math.sign(lateral);
+    const s=this.manual&&!this.slow&&!stop&&!aim?this.strafe:Math.abs(lateral)<.45?0:Math.sign(lateral);
     if(f*this.forward<0||s*this.side<0)this.brakeTicks++;
     this.drive(f,s);
     this.face(yaw,!!aim);
@@ -538,6 +582,7 @@ class Simulation {
     if(!stop){
       this.bond.state='finished';this.finish=this.tick;this.log('Route finished');return;
     }
+    if(this.motion&&this.index>this.motion.manualLeg)this.motion.manual=false;
     this.bond.path=stop.points.slice();this.bond.state='moving';this.action=0;
     if(!World.walkable(this.bond,this.bond.path[0],bondRadius)){
       const path=World.path(this.bond,stop.points.at(-1),bondRadius);
@@ -677,6 +722,10 @@ class Simulation {
   }
   fire(action,round){
     const b=this.bond,kill=action.type==='kill',target=kill&&this.actor[action.id];
+    if(kill&&!sound[this.item]){
+      this.missed++;this.log('Shot skipped · '+label(action.id)+' · equip a gun first ('+this.item+' equipped)');
+      return false;
+    }
     if(round===1&&kill)this.burstWide=false;
     // A recorded burst continues into empty space if the target left the lane.
     if(kill&&this.burstWide)return this.fire({type:'miss',shots:action.shots},round);
@@ -1053,10 +1102,32 @@ class Simulation {
     const target=this.actor[act.id];
     if(target&&!target.dead&&(act.ignoreSight||this.visible(this.bond,target)))return target;
   }
+  movingShot(act){
+    return act?.type==='kill'&&!act.ignoreSight&&(act.onSight??!!this.motion);
+  }
+  aimWindow(act,target){
+    if(act.type!=='kill'||act.ignoreSight)return 0;
+    // chrpropScoreAutoAimTarget, US lv.c. Approximate projected body
+    // width by the actor diameter at the current distance.
+    const distance=World.dist(this.bond,target);
+    const factor=this.cfg.difficulty==='SA'?.75:.2;
+    const limit=Math.min(viewSlope*.5,1.5*factor*2*target.radius/Math.max(distance,.01));
+    return Math.atan(limit);
+  }
+  behind(target){
+    const b=this.bond,goal=b.path[0];
+    if(!goal||this.round)return false;
+    // A guard who has retreated behind the runner should not drag
+    // the camera back down a passage. Reassess at the next corner.
+    return World.dist(b,target)>100&&Math.cos(bearing(b,target)-bearing(b,goal))<-.35;
+  }
   aimTarget(act,item){
-    if(this.bond.path.length&&!approachKill(act))return;
+    if(this.bond.path.length&&!this.movingShot(act))return;
     if(act?.type==='bug'&&item==='Tracker'&&!this.tracker&&this.gadgets.heli==null&&this.canThrow())return gadgets.heli;
-    if(sound[item])return this.shotTarget(act);
+    if(sound[item]){
+      const target=this.shotTarget(act);
+      if(target&&!this.behind(target))return target;
+    }
   }
 // Query a swept step. stepTile returns the old tile if lookup fails,
   // so check containment as well as the connected-floor and prop tests.
@@ -1257,7 +1328,7 @@ class Simulation {
     const act=actions[this.action+(cycle?1:0)];
     const item=cycle?actions[this.action].item:this.item;
     const brake=actions.some(a=>['wait','equip','quick','defuse','bug'].includes(a.type)||
-      a.type==='kill'&&!approachKill(a)||a.type==='miss'&&a.mode!=='approach');
+      a.type==='kill'&&!this.movingShot(a)||a.type==='miss'&&a.mode!=='approach');
     for(let i=0;i<dt;i++){
       while(b.path.length){
         const goal=b.path[0],last=b.path.length===1,d=World.dist(b,goal);
@@ -1273,6 +1344,17 @@ class Simulation {
       }
       const goal=b.path[0],next=b.path[1]??this.route[this.index+1]?.points[0];
       const aim=this.tick>this.watchEnd&&this.aimTarget(act,item);
+      // Set up the coming shot while steering. Visibility and actual
+      // alignment are checked separately by the weapon scheduler.
+      const future=this.route[this.index+1]?.actions;
+      const upcoming=!act&&!brake&&!goal&&
+        future?.[future[0]?.type==='switch'?1:0];
+      const focus=this.movingShot(act||upcoming)&&sound[item]&&this.actor[(act||upcoming).id];
+      m.focus=focus&&!focus.dead&&!this.behind(focus)?{alive:true,bearing:bearing(b,focus)}:null;
+      let look=aim;
+      if(!look&&m.focus&&upcoming&&this.visible(b,focus)&&World.dist(b,focus)<400)look=focus;
+      if(!look&&m.focus&&!upcoming&&goal&&b.path.length===1&&World.dist(b,goal)<115&&
+          Math.abs(angleDiff(m.focus.bearing-bearing(b,goal)))<1.85&&World.dist(goal,focus)<650)look=focus;
       if(goal!==m.tracked){
         m.tracked=goal;m.best=Infinity;m.stale=0;m.slow=false;
       }
@@ -1291,9 +1373,30 @@ class Simulation {
       // Carry inputs across a fly-through stop, including weapon recovery.
       // Only the scheduler can advance the route and trigger actions.
       const through=!goal&&!brake&&next&&World.dist(b,next)>8&&World.walkable(b,next,b.radius);
-      const target=goal||(through?next:null);
+      let target=goal||(through?next:null);
+      // An open leaf can face the runner end-on when somebody opened it
+      // from the other side. Steer toward the latch side of the gap.
+      const gate=b.waiting;
+      m.pinned=gate&&!gate.vertical&&gate.position===gate.max?(m.pinned||0)+1:0;
+      if(m.pinned>=4&&target){
+        const d=gate.d,u=(d.b.x-d.a.x)/gate.width,v=(d.b.z-d.a.z)/gate.width;
+        const offset=(d.x-b.x)*u+(d.z-b.z)*v+Math.max(0,gate.width/2-b.radius-1);
+        if(offset>0){
+          m.gap??={};
+          target=Object.assign(m.gap,{x:b.x+u*(offset+5),z:b.z+v*(offset+5),t:b.t});
+        }
+      }
+      // Avoid running past the target while yaw is still catching up.
+      // Limit forward progress only if the predicted turn takes longer
+      // than the remaining approach at current speed.
+      m.shotPace=Infinity;
+      if(aim&&act?.type==='kill'&&target&&!this.round){
+        const turn=Math.max(0,Math.abs(angleDiff(bearing(b,aim)-m.yaw))-this.aimWindow(act,aim))/yawRate;
+        const along=World.dist(b,aim)*Math.cos(bearing(b,aim)-bearing(b,target));
+        if(turn>2&&along>0)m.shotPace=Math.max(2,(along-b.radius)/(scale*turn));
+      }
       const pressing=approach&&target&&!(b.path.length===1&&brake&&World.dist(b,target)<35);
-      this.speed=m.steer(b,target,goal?next:null,aim,b.path.length===1&&brake,pressing);
+      this.speed=m.steer(b,target,target===m.gap?null:goal?next:null,look,b.path.length===1&&brake,pressing);
       if(target||this.speed>1e-5)m.travelTicks++;
       if(this.speed>1e-5)this.motionStep(b,m,target||stop.points.at(-1));
       if(aim)m.face(bearing(b,aim),true);
@@ -1332,12 +1435,12 @@ class Simulation {
       // between rounds and respect actual movement delays and weapon cadence.
       const next=stop.actions[this.action];
       const following=stop.actions[this.action+1];
-      if(next?.type==='switch'&&(following?.mode==='approach'||approachKill(following))){
+      if(next?.type==='switch'&&(following?.mode==='approach'||this.movingShot(following))){
         this.item=next.item;this.action++;this.log('Cycle to '+this.item);
       }
       const burst=stop.actions[this.action];
-      if(approachKill(burst)){
-        if(!this.round&&!this.visible(b,this.actor[burst.id]))return;
+      if(this.movingShot(burst)){
+        if(!this.round&&(!this.visible(b,this.actor[burst.id])||this.motion&&this.behind(this.actor[burst.id])))return;
       }else if(burst?.type!=='miss'||burst.mode!=='approach')return;
       else if(!this.round){
         const length=b.path.reduce((d,p,i)=>d+World.dist(p,b.path[i-1]||b),0);
@@ -1350,10 +1453,20 @@ class Simulation {
     if(!act){this.index++;this.begin();return;}
     if(this.motion){
       const target=this.aimTarget(act,this.item);
-      if(target&&Math.abs(angleDiff(bearing(b,target)-this.motion.yaw))>1e-7)return;
+      // Release the trigger briefly if cover crosses a burst. Never
+      // count a round without sight, or shorten the weapon interval.
+      if(this.round&&this.movingShot(act)&&!target&&!this.burstWide&&sound[this.item]&&
+          !this.actor[act.id].dead&&this.tick<this.ready+8)return;
+      if(target&&Math.abs(angleDiff(bearing(b,target)-this.motion.yaw))>this.aimWindow(act,target)+1e-7)return;
     }
     this.action++;
-    if(act.type==='wait'){this.ready=this.tick+Math.round(act.seconds*60);this.log('Wait '+act.seconds+' s');}
+    if(act.type==='strafe'){
+      if(this.motion){
+        const m=this.motion;m.strafe*=-1;m.switches++;m.manual=true;m.manualLeg=this.index+1;
+        this.log('Change strafe · '+(m.strafe>0?'right':'left'));
+      }else this.log('Change strafe · requires Realistic physics');
+    }
+    else if(act.type==='wait'){this.ready=this.tick+Math.round(act.seconds*60);this.log('Wait '+act.seconds+' s');}
     else if(act.type==='equip'||act.type==='quick')this.watchAction(act);
     else if(act.type==='bug'||act.type==='defuse')this.gadget(act);
     else if(act.type==='switch'){

@@ -115,6 +115,33 @@ function checks(){
     }
   }
 
+  {
+    const test=new Simulation([],{...settings,physics:true,difficulty:'SA'});
+    const b=test.bond,g=test.actor[8],action={type:'kill',id:g.id};
+    Object.assign(g,{x:b.x+320,z:b.z,t:b.t});
+    const sa=test.aimWindow(action,g);
+    test.cfg.difficulty='00A';
+    const oo=test.aimWindow(action,g);
+    assert(sa>oo&&oo>0&&Math.abs(Math.tan(sa)/Math.tan(oo)-3.75)<1e-7,'US auto-aim difficulty scaling');
+    assert(!test.aimWindow({...action,ignoreSight:true},g)&&!test.aimWindow({type:'bug'},g),'no assist for forced shots or tracker');
+    assert(test.movingShot(action)&&!test.movingShot({...action,onSight:false}),'explicit stop overrides default');
+    test.item='Defuser';
+    assert(!test.fire(action,1)&&!test.shots&&test.missed===1&&test.events.at(-1).message.includes('Defuser'),'device prevents a kill');
+    const change=new Simulation([{points:[pads[176]],actions:[{type:'strafe'}]},
+      {points:[pads[143]],actions:[]}],{...settings,physics:true});
+    change.bond.path=[];change.motion.strafe=1;change.motion.stick=1;
+    change.tick=2;change.player();
+    assert(change.motion.strafe===-1&&change.motion.manual&&!change.shots,'manual change executes once');
+    change.begin();
+    const mv=new BondMotion();mv.strafe=-1;mv.stick=1;mv.input(true);
+    assert(!mv.stick,'reversal must cross neutral');
+    const start=recordRoute('aceSA');
+    assert(start.length===24&&start[7].actions[0].id===30&&start[3].actions.filter(a=>a.type==='quick').length===2,'matched SA preset');
+    const opening=new Simulation(compile(start),{...settings,...videoSA.settings});
+    while(!opening.done&&!opening.watchCount)opening.step();
+    assert(opening.motion.boostTicks>0&&opening.watchItem==='Tracker'&&opening.shots===1&&opening.kills===1,'ramp to first pause at sustained pace');
+  }
+
   checkPhysics();
   function checkPhysics(){
     // Physics is independent of fitted travel times, speed and per-leg jitter.
@@ -197,9 +224,9 @@ const straight=new BondMotion();
       for(let tick=2;tick<=100&&s.shots<2;tick+=2){
         const shots=s.shots,runTicks=m.held;
         s.tick=tick;s.player();
-        if(tick<=4||!onSight&&b.path.length)assert(!s.shots&&!m.aimTicks,'no early aim');
+        if(tick<=4||!onSight&&b.path.length)assert(!s.shots&&(onSight||!m.aimTicks),'never shoot before line of sight or an explicit stop');
         if(onSight&&tick>4&&b.path.length)assert(m.aimTicks>0&&m.travelTicks>0,'steer while tracking');
-        if(s.shots>shots)assert(!!b.path.length===onSight&&Math.abs(angleDiff(m.yaw-bearing(b,g)))<1e-7,
+        if(s.shots>shots)assert(!!b.path.length===onSight&&Math.abs(angleDiff(m.yaw-bearing(b,g)))<=s.aimWindow(s.route[0].actions[0],g)+1e-7,
           'moving and stationary rounds use the current bearing');
       }
       assert(s.shots===2&&m.aimTicks>0,'complete aligned burst');
@@ -374,7 +401,7 @@ const straight=new BondMotion();
     ['engine',47,9,'56231'],['fast00',44,16,'54231'],
     ['aceSA',37,10,'32541'],['introSA',57,14,'13254']
   ]){
-    const spec=presets[key],path=compile(recordRoute(key));
+    const spec=presets[key],path=compile(recordRouteV2(key));
     const run=trial(true,spec,path),result=run.result();
     checkPipeWait(run);
     if(key!=='engine')checkApproach(run);
