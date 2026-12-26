@@ -41,6 +41,9 @@ function faceWaypoint(a,goal){
 }
 // All collision tests operate on map coordinates (game units times levelscale).
 const bondRadius=30*scale;
+// Same centreline and extent as the narrow clearance exception in World.
+const pipeOffset=p=>p.z-World.pipeCentre.z-(p.x-World.pipeCentre.x)*.12;
+const pipePoint=p=>p&&p.x>=105&&p.x<=177&&Math.abs(pipeOffset(p))<2&&World.tiles[p.t].y===181;
 // UsetupdestZ ai_10 first waits for departure from both starting rooms.
 const boatRoom=World.tiles[World.pads[0x99].t].room;
 const rampRoom=World.tiles[World.pads[0x95].t].room;
@@ -54,6 +57,104 @@ const heliRoom=World.tiles[gadgets.heli.t].room;
 const heliTiles=World.tiles.filter(t=>t.room===heliRoom);
 // Horizontal projection of a 60 degree vertical field of view at 4:3.
 const viewSlope=Math.tan(Math.PI/6)*4/3;
+// Frigate BG portal table in stage units. Each room owns a clipped
+// screen rectangle. The lab lacks the game's projection matrices and
+// prop model extents, so the screen test below is an estimate.
+const roomOf=p=>World.tiles[p.t].room;
+const roomView=(()=>{
+ const portals=[[36,37,0,[-331,685,-3113,331,685,-3113,331,61,-3113,-331,61,-3113]],[37,45,0,[331,110,-2518,245,110,-2518,245,816,-2518,331,816,-2518]],[37,41,0,[245,411,-2518,-245,411,-2518,-245,816,-2518,245,816,-2518]],[37,43,0,[-245,110,-2518,-331,110,-2518,-331,816,-2518,-245,816,-2518]],[41,45,0,[245,816,-2120,245,411,-2120,245,411,-2518,245,816,-2518]],[41,46,0,[227,411,-2120,245,411,-2120,245,816,-2120,227,816,-2120]],[43,44,0,[-331,110,-2120,-245,110,-2120,-245,816,-2120,-331,816,-2120]],[41,43,0,[-245,816,-2120,-245,411,-2120,-245,411,-2518,-245,816,-2518]],[45,46,0,[245,110,-2120,331,110,-2120,331,816,-2120,245,816,-2120]],[38,52,0,[-129,1007,-257,-129,1007,-1053,-129,484,-1053,-129,484,-257]],[38,39,0,[129,484,-1053,-129,484,-1053,-129,1007,-1053,129,1007,-1053]],[40,38,0,[129,484,-257,-129,484,-257,-129,1007,-257,129,1007,-257]],[40,52,0,[-270,1007,-257,-129,1007,-257,-129,484,-257,-270,484,-257]],[40,51,0,[-270,1007,-25,-270,1007,-257,-270,484,-257,-270,484,-25]],[40,54,0,[270,1007,-25,270,1007,-257,270,484,-257,270,484,-25]],[40,55,0,[129,1007,-257,270,1007,-257,270,484,-257,129,484,-257]],[38,55,0,[129,1007,-257,129,1007,-1053,129,484,-1053,129,484,-257]],[40,50,0,[-270,1007,-25,270,1007,-25,270,484,-25,-270,484,-25]],[54,50,62,[355,159,-25,270,159,-25,270,1007,-25,355,1007,-25]],[51,50,62,[-355,159,-25,-270,159,-25,-270,1007,-25,-355,1007,-25]],[49,50,29,[-331,159,376,331,159,376,331,1007,376,-331,1007,376]],[48,49,29,[311,1007,666,-311,1007,666,-311,159,666,311,159,666]],[47,48,0,[269,1007,859,-269,1007,859,-269,159,859,269,159,859]],[54,55,0,[355,1007,-257,270,1007,-257,270,159,-257,355,159,-257]],[51,52,0,[-355,159,-257,-270,159,-257,-270,1007,-257,-355,1007,-257]],[52,39,0,[-129,1007,-937,-306,1007,-937,-306,484,-937,-129,484,-937]],[52,53,46,[-330,159,-937,-306,159,-937,-306,1007,-937,-330,1007,-937]],[55,39,0,[306,1007,-937,129,1007,-937,129,484,-937,306,484,-937]],[55,56,46,[306,159,-937,330,159,-937,330,1007,-937,306,1007,-937]],[41,42,0,[-227,411,-2120,227,411,-2120,227,816,-2120,-227,816,-2120]],[42,44,0,[-227,816,-1624,-227,816,-2120,-227,331,-2120,-227,331,-1624]],[42,46,0,[227,816,-1624,227,816,-2120,227,331,-2120,227,331,-1624]],[44,53,0,[-306,110,-1624,-331,110,-1624,-331,816,-1624,-306,816,-1624]],[44,39,0,[-306,816,-1624,-227,816,-1624,-227,484,-1624,-306,484,-1624]],[42,39,0,[227,484,-1624,-227,484,-1624,-227,816,-1624,227,816,-1624]],[46,56,0,[331,110,-1624,306,110,-1624,306,816,-1624,331,816,-1624]],[46,39,0,[227,816,-1624,306,816,-1624,306,484,-1624,227,484,-1624]],[41,44,0,[-227,816,-2120,-245,816,-2120,-245,411,-2120,-227,411,-2120]],[30,31,0,[-132,-110,-2166,-132,34,-2166,-132,33,-2062,-132,-110,-2062]],[30,28,0,[-132,-110,-2166,0,-110,-2191,0,34,-2191,-132,34,-2166]],[30,33,0,[0,-110,-2191,95,-110,-2191,95,34,-2191,0,34,-2191]],[33,29,0,[95,34,-2191,113,34,-2292,113,-110,-2292,95,-110,-2191]],[32,29,0,[113,-110,-2292,113,34,-2292,224,34,-2396,224,-110,-2396]],[28,31,0,[-224,-110,-2166,-224,34,-2166,-132,34,-2166,-132,-110,-2166]],[28,33,0,[0,-110,-2191,0,34,-2191,-110,34,-2396,-110,-110,-2396]],[33,32,0,[113,-110,-2292,113,34,-2292,0,34,-2396,-1,-110,-2396]],[27,26,0,[-208,175,-2126,-208,309,-2126,3,309,-2126,3,175,-2126]],[37,27,0,[135,141,-2531,135,380,-2531,-135,380,-2531,-135,141,-2531]],[21,25,0,[-251,40,-1354,-251,132,-1354,-288,132,-1354,-288,40,-1354]],[25,30,0,[-178,40,-1624,-178,132,-1624,-214,132,-1624,-214,40,-1624]],[23,30,0,[214,40,-1624,214,132,-1624,178,132,-1624,178,40,-1624]],[22,23,0,[214,40,-1137,214,132,-1137,178,132,-1137,178,40,-1137]],[24,25,0,[37,34,-1618,37,162,-1618,37,162,-1553,37,34,-1553]],[20,22,0,[221,40,-956,221,132,-956,184,132,-956,184,40,-956]],[21,20,0,[-123,40,-1176,-123,132,-1176,-123,132,-1213,-123,40,-1213]],[13,14,0,[-92,190,-950,-92,309,-950,-92,309,-1023,-92,190,-1023]],[14,15,0,[-199,309,-950,-199,309,-1023,-199,181,-1023,-199,181,-950]],[15,16,0,[-199,187,-1259,-199,279,-1259,-199,279,-1296,-199,187,-1296]],[16,19,0,[141,187,-1391,141,279,-1391,104,279,-1391,104,187,-1391]],[18,17,0,[199,187,-1618,199,279,-1618,162,279,-1618,162,187,-1618]],[17,27,0,[199,187,-2126,199,279,-2126,162,279,-2126,162,187,-2126]],[18,16,0,[156,181,-1057,156,181,-1152,156,309,-1152,156,309,-1057]],[18,23,0,[236,181,-1131,294,181,-1131,294,181,-1388,236,181,-1388]],[19,24,0,[37,181,-1547,-199,181,-1547,-199,181,-1486,37,181,-1486]],[19,15,0,[-254,187,-1320,-254,279,-1320,-218,279,-1320,-218,187,-1320]],[6,7,0,[-193,362,-980,-193,362,-1017,-193,453,-1017,-193,453,-980]],[7,8,0,[-257,362,-1299,-221,362,-1299,-221,453,-1299,-257,453,-1299]],[9,8,0,[-193,362,-1547,-193,362,-1584,-193,453,-1584,-193,453,-1547]],[8,44,30,[-291,358,-1618,-248,358,-1618,-248,456,-1618,-291,456,-1618]],[11,46,0,[248,358,-1618,291,358,-1618,291,456,-1618,248,456,-1618]],[10,9,0,[-150,362,-1299,-113,362,-1299,-113,453,-1299,-150,453,-1299]],[12,10,0,[199,362,-1238,199,362,-1275,199,453,-1275,199,453,-1238]],[11,12,0,[221,362,-1299,257,362,-1299,257,453,-1299,221,453,-1299]],[12,13,0,[-40,355,-950,184,355,-950,184,355,-1023,-40,355,-1023]],[52,7,0,[-260,358,-925,-218,358,-925,-218,456,-925,-260,456,-925]],[55,12,0,[218,358,-925,260,358,-925,260,456,-925,218,456,-925]],[3,6,0,[-74,362,-931,-74,453,-931,-110,453,-931,-110,362,-931]],[4,3,0,[-74,362,-530,-74,453,-530,-110,453,-530,-110,362,-530]],[5,2,0,[110,362,-530,110,453,-530,74,453,-530,74,362,-530]],[3,2,0,[-34,362,-729,-34,453,-729,-34,453,-766,-34,362,-766]],[1,52,0,[-260,358,-257,-218,358,-257,-218,456,-257,-260,456,-257]],[1,4,0,[-110,362,-257,-74,362,-257,-74,453,-257,-110,453,-257]],[1,5,0,[74,362,-257,110,362,-257,110,453,-257,74,453,-257]],[1,55,0,[218,358,-257,260,358,-257,260,456,-257,218,456,-257]],[1,54,0,[270,362,-86,270,362,-55,270,453,-55,270,453,-86]],[1,51,0,[-270,362,-86,-270,362,-55,-270,453,-55,-270,453,-86]],[1,50,0,[0,404,6,0,460,18,270,460,-12,270,404,-25]],[1,50,0,[-270,404,-25,-270,460,-12,0,460,18,0,404,6]],[1,49,0,[0,404,6,0,460,18,270,460,-12,270,404,-25]],[1,49,0,[-270,404,-25,-270,460,-12,0,460,18,0,404,6]],[1,48,0,[0,404,6,0,460,18,270,460,-12,270,404,-25]],[1,48,0,[-270,404,-25,-270,460,-12,0,460,18,0,404,6]],[1,47,0,[0,404,6,0,460,18,270,460,-12,270,404,-25]],[1,47,0,[-270,404,-25,-270,460,-12,0,460,18,0,404,6]]];
+ const rooms=Array.from({length:59},()=>({links:[],vertices:[]}));
+ for(const t of World.tiles)rooms[t.room].vertices.push(...t.v);
+ const bounds=rooms.map(({vertices:v})=>{
+   if(!v.length)return [];
+   const ext=k=>[Math.min(...v.map(p=>p[k])),Math.max(...v.map(p=>p[k]))]
+   const [lo,hi]=ext('y')
+   return ext('x').flatMap(x=>ext('z').flatMap(z=>[lo,hi+100].map(y=>({x,y,z}))))
+ })
+ for(const [i,[a,b,flags,raw]] of portals.entries()){
+   const points=[]
+   for(let j=0;j<raw.length;j+=3)points.push({x:raw[j],y:raw[j+1],z:raw[j+2]})
+   const avg=k=>points.reduce((s,p)=>s+p[k],0)/points.length
+   const x=avg('x'),y=avg('y'),z=avg('z')
+   const gate=World.doors.findIndex(d=>Math.abs(d.x-x)<6&&Math.abs(d.z-z)<6&&Math.abs((d.top+d.bottom)/2-y)<8)
+   const margin=(flags&15)*.25*2**((flags>>4)&15)
+   const axis=['x','z','y'].find(k=>points.every(p=>p[k]===points[0][k]))
+   const center=r=>bounds[r].reduce((sum,p)=>sum+p[axis],0)/bounds[r].length
+   const side=axis?Math.sign(center(b)-center(a)):0
+   for(const [from,to,sign]of [[a,b,side],[b,a,-side]])rooms[from].links.push({i,to,points,axis,sign,margin,gate})
+ }
+ const full=[-viewSlope,viewSlope,-Math.tan(Math.PI/6),Math.tan(Math.PI/6)]
+ function update(s){
+   const b=s.bond,yaw=s.motion?.yaw??Math.atan2(b.dx||0,b.dz||1)
+   const cam={x:b.x,z:b.z,y:floorY(b)+165*scale},sn=Math.sin(yaw),cs=Math.cos(yaw)
+   const room=roomOf(b),boxes=new Map([[room,full]]),queue=[[room,full,0]]
+   const project=p=>{
+     const x=p.x-cam.x,z=p.z-cam.z
+     return [x*cs-z*sn,p.y-cam.y,x*sn+z*cs]
+   }
+   function clip(points,parent,volume=false){
+     const v=points.map(project)
+     let l=Infinity,r=-Infinity,t=Infinity,h=-Infinity
+     function add(x,y,d){l=Math.min(l,x/d);r=Math.max(r,x/d);t=Math.min(t,y/d);h=Math.max(h,y/d)}
+     for(let i=0;i<v.length;i++){
+       const [x,y,d]=v[i],q=v[(i+1)%v.length]
+       if(d>=.1)add(x,y,d)
+       if((d>=.1)!==(q[2]>=.1)){
+         if(volume)return parent
+         const u=(.1-d)/(q[2]-d)
+         add(x+u*(q[0]-x),y+u*(q[1]-y),.1)
+       }
+     }
+     l=Math.max(parent[0],l);r=Math.min(parent[1],r);t=Math.max(parent[2],t);h=Math.min(parent[3],h)
+     if(l<r&&t<h)return [l,r,t,h]
+   }
+   // Frigate global_visibility_commands, VISOP_ADD_VISIBLE_ROOM.
+   const extra=room>=57?[1,35,36,37,38,39,40,41,42,43,44,47,48,49,50,51,52,53,57,58]:
+     room>=28&&room<=33?[34]:room===7||room===54||room>=47&&room<=52?[57,58]:[]
+   for(const id of extra)if(bounds[id].length&&clip(bounds[id],full,true))boxes.set(id,full)
+   for(const [id,parent,depth,from]of queue){
+     if(depth>=15)continue
+     for(const p of rooms[id].links){
+       if(p.i===from||p.gate>=0&&!s.doors[p.gate].position&&!s.doors[p.gate].target)continue
+       const rel=p.sign?(cam[p.axis]-p.points[0][p.axis])*p.sign:-Infinity
+       if(rel>p.margin+.01)continue
+       let box=rel>=-p.margin-.01?parent:clip(p.points,parent)
+       if(!box)continue
+       const old=boxes.get(p.to)
+       if(old){
+         box=[Math.min(old[0],box[0]),Math.max(old[1],box[1]),Math.min(old[2],box[2]),Math.max(old[3],box[3])]
+         if(old.every((x,k)=>x===box[k]))continue
+       }
+       boxes.set(p.to,box);queue.push([p.to,box,depth+1,p.i])
+     }
+   }
+   s.rendered=new Set(boxes.keys())
+   s.inFrame=a=>{
+     const box=boxes.get(roomOf(a))
+     if(!box)return false
+     const [x,y,d]=project({x:a.x,z:a.z,y:floorY(a)+90*scale}),r=100*scale
+     return d>-r&&x+r>=d*box[0]&&x-r<=d*box[1]&&y+r>=d*box[2]&&y-r<=d*box[3]
+   }
+ }
+ function segment(a,p){
+   const from=roomOf(a),to=roomOf(p)
+   if(from===to)return [from]
+   if(rooms[from].links.some(e=>e.to===to))return [from,to]
+   const list=[]
+   if(!World.trace(a,p,{add:r=>{if(list.at(-1)!==r)list.push(r)}}))return []
+   return list
+ }
+ return {segment,update,rooms}
+})()
+
+// chrlvIsArrivingLaterallyAtPos and chrlvGeometryRelated7F02FC34.
+function arrivedLaterally(prev,p,q,r=30*scale){
+  for(const k of ['x','z'])if(Math.max(prev[k],p[k])<=q[k]-r||Math.min(prev[k],p[k])>=q[k]+r)return false;
+  const x=q.x-prev.x,z=q.z-prev.z,u=p.x-prev.x,v=p.z-prev.z;
+  if(!u&&!v)return x*x+z*z<=r*r;
+  const dot=x*u+z*v;
+  return dot>0&&(u*u+v*v)*(x*x+z*z-r*r)<=dot*dot;
+}
 function heliRoomInView(b,yaw){
   const room=World.tiles[b.t].room;
   if(room===heliRoom)return true;
@@ -451,10 +552,26 @@ class BondMotion {
   // through the ordinary yaw, acceleration and swept collision checks.
   ramp(b,goal){
     const room=World.tiles[b.t].room;
-    if(room!==boatRoom&&room!==rampRoom||!b.path?.length||this.slow||this.manual)return;
+    if(!b.path?.length||this.slow||this.manual)return;
+    const onRamp=room===boatRoom||room===rampRoom;
+    if(!onRamp&&!(this.exitLine&&b.path.includes(this.exitLine)))return;
     const end=b.path.at(-1);
     if([boatRoom,rampRoom].includes(World.tiles[end.t].room))return;
     const {x,z}=b,offset=Math.atan2(sprintSide,sprintForward);
+    // The landing has several short portal segments. A turn onto the
+    // port passage must start before the last portal is behind us.
+    if(onRamp&&z<115&&x>-345){
+      const line=b.path.find(p=>p.z<0);
+      if(line&&Math.abs(line.x-x)<(z-line.z)*.35)this.exitLine=line;
+    }
+    if(this.exitLine&&b.path.includes(this.exitLine)){
+      if(goal===this.exitLine){this.exitLine=null;return;}
+      this.drive(1,this.strafe);
+      this.face(bearing(b,this.exitLine)-this.strafe*offset);
+      this.goal=goal;
+      return this.velocity();
+    }
+    if(!onRamp)return;
     let sign=-1,heading;
     if(room===boatRoom||b.t===0||b.t===1){
       heading=z<180?.23:z<218?1.15:.18;
@@ -486,7 +603,35 @@ class BondMotion {
       const speed=this.ramp(b,goal);
       if(speed!=null)return speed;
     }
-    const d=World.dist(b,goal),heading=bearing(b,goal);
+    const d=World.dist(b,goal);
+    let heading=bearing(b,goal);
+    const crossing=pipePoint(goal)&&Math.abs(b.x-goal.x)>2&&Math.abs(pipeOffset(b))<5;
+    // A short turn onto a stair can otherwise overshoot into the walkable
+    // space below it. Brake before the lip, while both exits still exist.
+    const stair=b.path.length>1&&d<50&&next&&World.dist(goal,next)<45&&b.path[2]&&
+      Math.abs(floorY(b.path[2])-floorY(next))>120&&Math.cos(heading-bearing(next,b.path[2]))<-.5;
+    if(stair)stop=true;
+    const wallRisk=!pressing&&this.corner===goal&&this.control>0;
+    if(wallRisk&&this.control===2)stop=true;
+    if(pipePoint(goal)){
+      // Do not turn towards the next corridor until clear of both lips.
+      next=null;
+      if(crossing){
+        const sign=Math.sign(goal.x-b.x);
+        heading=Math.atan2(sign,.12*sign-pipeOffset(b)/Math.min(7,d));
+      }
+    }
+    // Project the loaded strafe onto the waypoint. Allow some lateral
+    // error for the remaining turn, then correct through ordinary inputs.
+    if(!stop&&next&&!b.waiting&&b.path.length===1&&d<40){
+      const v=Math.hypot(this.vx,this.vz);
+      if(v>1){
+        const course=Math.atan2(this.vx,this.vz);
+        if(Math.abs(Math.sin(heading-course))*d>7+d*.2)
+          this.correct=goal;
+      }
+      if(this.correct===goal){stop=true;pressing=false;}
+    }
     const top=sprintForward*this.boost,offset=Math.atan2(sprintSide,top);
     const max=Math.hypot(top,sprintSide);
     if(this.yaw===null)this.yaw=heading-this.strafe*offset;
@@ -495,7 +640,15 @@ class BondMotion {
       bend=angleDiff(bearing(goal,next)-heading);
       // Start turning before reaching a bend. Limit the lead on hairpins.
       lead=signedUnit(bend/2)*Math.max(0,1-d/(scale*max*15));
+      // The centre must actually enter a fly-through stop's 9-unit
+      // arrival circle. Limit the lead angle to its reachable cone so
+      // the incoming line does not cut past the opening on the inside.
+      if(b.path?.length===1){
+        const cap=Math.asin(Math.min(1,6/Math.max(1,d)));
+        lead=Math.min(cap,Math.max(-cap,lead));
+      }
     }
+    if(wallRisk)lead=0;
     const desired=heading+lead;
     if(this.goal!==goal){
       this.goal=goal;
@@ -510,7 +663,10 @@ class BondMotion {
         this.strafe*=-1;this.switches++;
       }
     }
-    const yaw=aim?bearing(b,aim):desired-this.strafe*offset;
+    let yaw=aim?bearing(b,aim):desired-this.strafe*offset;
+    if(crossing&&!aim&&Math.hypot(this.forward,this.side)>1){
+      yaw=heading-Math.atan2(this.side,this.forward);
+    }
     const predicted=this.yaw+signedUnit(angleDiff(yaw-this.yaw)/yawRate)*yawRate;
     const diff=angleDiff(heading+lead*.45-predicted);
     // Reduce speed before stops and tight bends. Track the target with
@@ -524,14 +680,14 @@ class BondMotion {
     const vf=Math.cos(diff)*pace,vs=Math.sin(diff)*pace;
     // Full strafe on straights. Approximate intermediate lateral demands
     // by pulsing a digital button rather than assigning lateral velocity.
-    const gain=stop||this.slow?6:3;
+    const gain=stop||this.slow||wallRisk?6:3;
     const demand=signedUnit((vf+gain*(vf-this.forward))/top);
     // Keep the forward stick pegged through small course corrections.
     const exit=b.exitDoor&&this.held&&d>35&&!aim&&!stop&&pace===max&&demand>0;
     const cruise=!this.slow&&pace===max&&Math.cos(diff)>(this.held?-.32:.22);
     const flow=next&&this.held&&!this.slow&&!stop&&!aim&&d<30&&
       Math.cos(angleDiff(bearing(b,next)-predicted))>-.35&&(d<9||Math.abs(bend)<2.25);
-    const f=(flow||exit||pressing&&Math.cos(diff)>.25&&this.shotPace>=max||cruise)?1:demand;
+    const f=!wallRisk&&(flow||exit||pressing&&Math.cos(diff)>.25&&this.shotPace>=max||cruise)?1:demand;
     const lateral=(vs+gain*(vs-this.side))/sprintSide;
     const s=this.manual&&!this.slow&&!stop&&!aim?this.strafe:Math.abs(lateral)<.45?0:Math.sign(lateral);
     if(f*this.forward<0||s*this.side<0)this.brakeTicks++;
@@ -604,6 +760,38 @@ class Simulation {
   }
   clearSight(a,b){
     return World.trace(a,b)&&!this.doors.some(d=>d.blocks(a,b))&&!World.obstruction(a,b,0,165*scale,0);
+  }
+  // A player can see over low furniture. Never plan or fire a taker
+  // shot across its footprint. Filter by the occupied floor, not eye height.
+  shotCover(a,g){
+    return pairIds.includes(g.id)&&World.obstruction(a,g,0);
+  }
+  // For a running burst that reaches its stop behind cover, look for
+  // the first clean lane a short distance along the next leg. Keep
+  // steering and collision active. Never advance the next action early.
+  runout(act){
+    const b=this.bond,g=this.actor[act?.id],next=this.route[this.index+1];
+    if(!this.motion||!next||!this.movingShot(act)||!sound[this.item]||
+       this.action+1!==this.route[this.index].actions.length||!g||g.dead||
+       !this.shotCover(b,g)||this.round)return;
+    if(this.lane?.act===act)return this.tick<this.lane.until?this.lane.p:null;
+    let a=this.route[this.index].points.at(-1),left=90;
+    for(const q of next.points){
+      const dist=World.dist(a,q);
+      for(let k=4;k<=Math.min(left,dist);k+=4){
+        const p=World.mix(a,q,k/dist);
+        p.t=World.stepTile(a,p,q);
+        if(World.contains(World.tiles[p.t],p)&&World.walkable(b,p,b.radius)&&
+           this.firingLane(p,g)&&!this.doors.some(d=>d.blocks(b,p))){
+          this.lane={act,p,until:this.tick+30};return p;
+        }
+      }
+      if((left-=dist)<0)break;
+      a=q;
+    }
+  }
+  firingLane(a,g){
+    return !this.shotCover(a,g)&&this.visible(a,g);
   }
   visible(a,b){
     if(!this.clearSight(a,b))return false;
@@ -729,18 +917,21 @@ class Simulation {
     if(round===1&&kill)this.burstWide=false;
     // A recorded burst continues into empty space if the target left the lane.
     if(kill&&this.burstWide)return this.fire({type:'miss',shots:action.shots},round);
-    if(!sound[this.item]||kill&&(!target||target.dead||(!action.ignoreSight&&!this.visible(b,target)))){
+    const cover=target&&this.shotCover(b,target);
+    if(!sound[this.item]||kill&&(!target||target.dead||cover||
+       (!action.ignoreSight||pairIds.includes(target.id))&&!this.visible(b,target))){
       if(round>1&&target?.state==='hit'){
         // Frigate ai_2 transfers a wounded taker to the standard guard list.
         target.ai=2;target.state='idle';target.next=this.tick+dt;
         this.alert(target,false,'hit');
       }
-      if(kill&&action.fireWide&&sound[this.item]){
+      if(kill&&!cover&&action.fireWide&&sound[this.item]){
         this.burstWide=true;
         this.missed++;this.log(label(action.id)+' out of sight · firing wide');
         return this.fire({type:'miss',shots:action.shots},round);
       }
-      this.log('Shot skipped · '+(target?label(target.id)+' unavailable or obscured':'equip a weapon'));
+      this.log('Shot skipped · '+(cover?label(target.id)+' blocked by '+cover.model:
+        target?label(target.id)+' unavailable or obscured':'equip a weapon'));
       this.missed++;return false;
     }
     const down=!kill&&(action.mode==='approach'||action.mode==='floor');
@@ -937,16 +1128,59 @@ class Simulation {
     a.waiting=null;
     return false;
   }
+  hiddenSegment(a,p){
+    if(!p||p.avoid)return false;
+    if(a.segment!==p||a.sourceTile!==a.t||!a.magic){
+      a.segment=p;a.sourceTile=a.t;
+      a.rooms=roomView.segment(a,p);
+    }
+    return a.rooms.length>0&&a.rooms.length<20&&a.rooms.every(r=>!this.rendered.has(r));
+  }
+  plotTravel(a){
+    // plot_course_for_actor initializes a fresh ACT_GOPOS. The old
+    // timestamp belongs to the previous action, even on a replot.
+    if(!this.rendered)roomView.update(this);
+    a.lastVisible=-1;a.traveled=0;a.segment=null;a.prev=null;a.turn=0;
+    a.lastMove=this.tick;a.restart=0;
+    a.magic=!a.onScreen&&this.hiddenSegment(a,a.path[0]);
+    a.startTravel=false;
+  }
+  travelMode(a,goal){
+    // chrlvTickGoPos tests the timer before advancing the waypoint.
+    // A switch to magic in this branch cannot be undone on the same tick.
+    if(!this.rendered)roomView.update(this);
+    if(a.startTravel)this.plotTravel(a);
+    if(a.magic){
+      if(a.onScreen||!this.hiddenSegment(a,goal)){
+        a.magic=false;a.traveled=0;a.lastVisible=this.tick;a.prev=null;a.restart=0;
+        return false;
+      }
+    }else if(a.lastVisible+180<this.tick&&this.hiddenSegment(a,goal)){
+      a.magic=true;a.traveled=0;
+    }
+    return true;
+  }
   move(a,speed){
     const elapsed=dt;
     let budget=speed*elapsed;
     let faced=false;
-    if(a!==this.bond&&a.age!=null){
-      a.age++;
+    if(a!==this.bond&&a.path.length){
+      if(a.age!=null)a.age++;
+      if(!this.travelMode(a,a.path[0]))return;
+      if(a.magic){
+        a.lastMove=this.tick;
+        if(a.turn)budget*=.8;
+      }
+    }
+    if(a!==this.bond&&a.age!=null&&!a.magic){
       // chrlvTickGoPos advances walking actors within 30 units of a pad.
       // Preserve generated corners and require a clear onward segment.
-      if(!a.magic&&!a.startTravel&&a.path.length>1&&a.path[0].padY!=null&&
-        World.dist(a,a.path[0])<30*scale&&World.walkable(a,a.path[1],a.radius))a.path.shift();
+      if(a.path.length>1&&a.path[0].padY!=null&&
+        arrivedLaterally(a.prev||a,a,a.path[0])&&World.walkable(a,a.path[1],a.radius))a.path.shift();
+      if(a.ai!==1026&&a.path.length===1&&a.pursuing&&arrivedLaterally(a.prev||a,a,a.pursuing)){
+        a.path=[];return;
+      }
+      a.prev={x:a.x,z:a.z};
       // chrlvTickGoPos periodically skips one or two visible waypoints.
       // Keep avoidance points and offscreen pad-to-pad travel intact.
       const skip=a.age%10===5?2:a.age%10===0?1:0;
@@ -959,20 +1193,9 @@ class Simulation {
       const goal=a.path[0],len=World.dist(a,goal);
       if(len<1e-6){Object.assign(a,{x:goal.x,z:goal.z,t:goal.t});a.path.shift();continue;}
       // WAYMODE_MAGIC advances segment distance while prop coordinates stay put.
-      // Approximate the rendered room set from Bond's tile and direct visibility.
       if(a.id!==-1){
-        const room=World.tiles[this.bond.t].room;
-        if(a.segment!==goal){
-          a.segment=goal;a.traveled=0;a.rooms=new Set();
-          a.validSegment=World.trace(a,goal,a.rooms);
-        }
-        if(!a.validSegment||a.rooms.size>=20||a.rooms.has(room)||this.visible(a,this.bond))
-          a.lastVisible=this.tick;
-        else if(a.startTravel)a.lastVisible=this.tick-181;
-        a.startTravel=false;
-        a.magic=!goal.avoid&&this.tick-a.lastVisible>180;
         if(a.magic){
-          a.turn=0;a.dx=(goal.x-a.x)/len;a.dz=(goal.z-a.z)/len;
+          a.dx=(goal.x-a.x)/len;a.dz=(goal.z-a.z)/len;
         }else if(!faced&&a.age!=null){
           faceWaypoint(a,goal);faced=true;
           if(a.turn){speed*=.8;budget=speed*dt;}
@@ -989,7 +1212,7 @@ class Simulation {
       const f=Math.min(1,reach/len,a.magic?1:12/len),p=World.mix(a,goal,f);
       if(a.id===-1||a.age==null){a.dx=(goal.x-a.x)/len;a.dz=(goal.z-a.z)/len;}
       p.t=f===1?goal.t:World.stepTile(a,p,goal);
-      if(World.obstruction(a,p,a.radius)){
+      if(!a.magic&&World.obstruction(a,p,a.radius)){
         const around=World.path(a,goal,a.radius);
         if(around.length>1)a.path.splice(0,1,...around);
         return;
@@ -997,20 +1220,26 @@ class Simulation {
       if(!a.magic&&this.doorway(a,p,goal,elapsed))return;
       if(a===this.bond)this.slipPast(a,p,goal);
       const other=this.blocker(a,p,a.magic);
-      if(other){
+      const occupied=a.magic&&(World.obstruction(p,p,a.radius)||this.doors.some(d=>{
+        if(Math.abs(floorY(d.d)-floorY(p))>=85||d.position>=d.perim)return false;
+        const {a:u,b:v}=d.leaf(),dx=v.x-u.x,dz=v.z-u.z;
+        const k=Math.max(0,Math.min(1,((p.x-u.x)*dx+(p.z-u.z)*dz)/(dx*dx+dz*dz)));
+        return Math.hypot(p.x-u.x-k*dx,p.z-u.z-k*dz)<a.radius+1.125;
+      }));
+      if(other||occupied){
         if(a.traffic){
           // A rejected landing discards the entire offscreen journey. During
           // ordinary walking only the unspent part of this update is lost.
           const lost=(a.magic?a.traveled:budget)/speed;
           a.traffic[a.magic?'retry':'blocked']+=lost;
-          if(other.id>=0&&other.ai!==1026)a.traffic.guards+=lost;
+          if(other&&other.id>=0&&other.ai!==1026)a.traffic.guards+=lost;
         }
         if(a.magic){
-          a.lastVisible=this.tick;a.magic=false;a.traveled=0;a.bump=this.tick;
+          a.lastVisible=this.tick;a.magic=false;a.traveled=0;a.bump=this.tick;a.restart=0;a.prev=null;
           this.contests++;a.contests++;
           if(this.record&&a.ai===1026)this.landings.push({goal,id:a.id,until:this.tick+50});
           const id=World.pads.indexOf(goal);
-          this.log(label(a.id)+' blocked by '+(other.id<0?'Bond':label(other.id))+
+          this.log(label(a.id)+' blocked by '+(!other?'object or door':other.id<0?'Bond':label(other.id))+
             (id<0?' at landing':' at pad '+id.toString(16).toUpperCase())+' · walking');
         }else this.avoid(a,other,goal,elapsed);
         return;
@@ -1023,7 +1252,9 @@ class Simulation {
       }
       a.arrivalY=a.magic?goal.padY:undefined;
       Object.assign(a,p);budget-=len*f;
-      if(f===1){a.path.shift();a.blocked=0;}
+      if(a!==this.bond)a.lastMove=this.tick;
+      if(a.magic)a.traveled=0;
+      if(f===1){a.path.shift();a.blocked=0;a.restart=0;}
     }
   }
   watchAction(act){
@@ -1100,13 +1331,13 @@ class Simulation {
   shotTarget(act){
     if(act?.type!=='kill'||this.round&&this.burstWide)return;
     const target=this.actor[act.id];
-    if(target&&!target.dead&&(act.ignoreSight||this.visible(this.bond,target)))return target;
+    if(target&&!target.dead&&(act.ignoreSight&&!pairIds.includes(target.id)||this.firingLane(this.bond,target)))return target;
   }
   movingShot(act){
-    return act?.type==='kill'&&!act.ignoreSight&&(act.onSight??!!this.motion);
+    return act?.type==='kill'&&(!act.ignoreSight||pairIds.includes(act.id))&&(act.onSight??!!this.motion);
   }
   aimWindow(act,target){
-    if(act.type!=='kill'||act.ignoreSight)return 0;
+    if(act.type!=='kill'||act.ignoreSight&&!pairIds.includes(act.id))return 0;
     // chrpropScoreAutoAimTarget, US lv.c. Approximate projected body
     // width by the actor diameter at the current distance.
     const distance=World.dist(this.bond,target);
@@ -1322,6 +1553,49 @@ class Simulation {
       b.path.unshift(best);this.detours++;
     }
   }
+  // Compare inputs from the same incoming velocity. Use the real yaw,
+  // acceleration, radius and wall slide on a private copy. Forecast only
+  // static geometry. Actors, actions and moving doors stay on the live clock.
+  cornerChoice(b,m,goal,next,look){
+    if(!goal||!next||m.corner===goal||m.manual||b.path.length<2||
+       b.waiting||pipePoint(goal)||roomOf(b)===boatRoom||roomOf(b)===rampRoom)return;
+    const entrance=pipePoint(next),d=World.dist(b,goal);
+    if(d>(entrance?65:55))return;
+    if(!entrance){
+      const f={x:b.x+m.vx*6,z:b.z+m.vz*6};
+      f.t=World.stepTile(b,f,goal);
+      if(World.walkable(b,f,b.radius)||World.walkable(b,goal,b.radius)&&
+         (d>=30||World.walkable(b,next,b.radius)))return;
+    }
+    m.corner=goal;
+    const run=control=>{
+      const shadow=Object.create(this);
+      const v=shadow.motion=Object.assign(new BondMotion(),m,{control});
+      const q={...b,path:b.path.slice()};
+      let lost=0,passed=false;
+      const length=World.dist(goal,next),exit=Math.min(length,32);
+      for(let t=0;t<44;t++){
+        if(!passed&&World.dist(q,goal)<=38&&World.walkable(q,next,b.radius)){
+          passed=true;q.path.shift();v.slow=false;
+        }
+        const p=passed?next:goal;
+        v.steer(q,p,passed?q.path[1]:next,look,false);
+        const step=shadow.legalStep(q,v.vx,v.vz,p)||shadow.slideStep(q,v.vx,v.vz,p);
+        const dist=World.dist(q,step);
+        if(dist<.45)lost++;
+        Object.assign(q,step);
+        if(passed){
+          const progress=length-World.dist(q,next);
+          if(progress>=exit-2&&World.walkable(q,next,b.radius))
+            return t+1+lost*.1;
+        }
+      }
+      return 44+lost*.1+(World.dist(q,next)-(length-exit))/5+(passed?0:8);
+    };
+    const costs=[run(0),run(1),run(2)];
+    m.control=costs.indexOf(Math.min(...costs));
+    this.onCorner?.(goal,m.control,costs);
+  }
   advanceMotion(){
     const b=this.bond,m=this.motion,stop=this.route[this.index];
     const actions=stop.actions,cycle=actions[this.action]?.type==='switch';
@@ -1352,7 +1626,7 @@ class Simulation {
       const focus=this.movingShot(act||upcoming)&&sound[item]&&this.actor[(act||upcoming).id];
       m.focus=focus&&!focus.dead&&!this.behind(focus)?{alive:true,bearing:bearing(b,focus)}:null;
       let look=aim;
-      if(!look&&m.focus&&upcoming&&this.visible(b,focus)&&World.dist(b,focus)<400)look=focus;
+      if(!look&&m.focus&&upcoming&&this.firingLane(b,focus)&&World.dist(b,focus)<400)look=focus;
       if(!look&&m.focus&&!upcoming&&goal&&b.path.length===1&&World.dist(b,goal)<115&&
           Math.abs(angleDiff(m.focus.bearing-bearing(b,goal)))<1.85&&World.dist(goal,focus)<650)look=focus;
       if(goal!==m.tracked){
@@ -1362,8 +1636,9 @@ class Simulation {
         const d=World.dist(b,goal);
         if(d<m.best-.2){m.best=d;m.stale=0;}
         else if(!b.waiting)m.stale++;
-        if(m.stale>=14)m.slow=true;
-        if(m.stale>=32&&m.stale%32===0&&!World.walkable(b,goal,b.radius)){
+        const landing=World.tiles[b.t].room===rampRoom||World.tiles[b.t].room===boatRoom;
+        if(m.stale>=(landing?14:3))m.slow=true;
+        if((landing?m.stale>=32&&m.stale%32===0:m.stale>=2&&(m.stale-2)%10===0)&&!World.walkable(b,goal,b.radius)){
           const around=World.path(b,goal,b.radius);
           if(around.length>1){b.path.splice(0,1,...around);i--;continue;}
         }
@@ -1373,11 +1648,21 @@ class Simulation {
       // Carry inputs across a fly-through stop, including weapon recovery.
       // Only the scheduler can advance the route and trigger actions.
       const through=!goal&&!brake&&next&&World.dist(b,next)>8&&World.walkable(b,next,b.radius);
-      let target=goal||(through?next:null);
+      const lane=!goal&&!brake&&this.runout(act);
+      let target=goal||lane||(through?next:null);
+      if(lane)look=this.actor[act.id];
       // An open leaf can face the runner end-on when somebody opened it
       // from the other side. Steer toward the latch side of the gap.
       const gate=b.waiting;
       m.pinned=gate&&!gate.vertical&&gate.position===gate.max?(m.pinned||0)+1:0;
+      // A leaf swinging towards Bond can leave him on its back side.
+      // First slide out past its free end, then turn towards the gap.
+      if(m.pinned>=4&&target&&World.crosses(b,target,gate.leaf())){
+        const {a,b:end}=gate.leaf(),dx=(end.x-a.x)/gate.width,dz=(end.z-a.z)/gate.width;
+        const r=b.radius+4;
+        m.around={gate,dx,dz,end,until:m.doorTick+50,
+          p:{x:end.x+dx*r,z:end.z+dz*r,t:b.t}};
+      }
       if(m.pinned>=4&&target){
         const d=gate.d,u=(d.b.x-d.a.x)/gate.width,v=(d.b.z-d.a.z)/gate.width;
         const offset=(d.x-b.x)*u+(d.z-b.z)*v+Math.max(0,gate.width/2-b.radius-1);
@@ -1385,6 +1670,12 @@ class Simulation {
           m.gap??={};
           target=Object.assign(m.gap,{x:b.x+u*(offset+5),z:b.z+v*(offset+5),t:b.t});
         }
+      }
+      if(m.around){
+        const {gate,dx,dz,end,until,p}=m.around;
+        const along=(b.x-end.x)*dx+(b.z-end.z)*dz;
+        if(!target||gate.position!==gate.max||m.doorTick>=until||along>b.radius+2)m.around=null;
+        else target=p;
       }
       // Avoid running past the target while yaw is still catching up.
       // Limit forward progress only if the predicted turn takes longer
@@ -1395,8 +1686,10 @@ class Simulation {
         const along=World.dist(b,aim)*Math.cos(bearing(b,aim)-bearing(b,target));
         if(turn>2&&along>0)m.shotPace=Math.max(2,(along-b.radius)/(scale*turn));
       }
-      const pressing=approach&&target&&!(b.path.length===1&&brake&&World.dist(b,target)<35);
-      this.speed=m.steer(b,target,target===m.gap?null:goal?next:null,look,b.path.length===1&&brake,pressing);
+      const pressing=approach&&target&&!(b.path.length===1&&brake&&World.dist(b,target)<35)&&
+        (b.waiting||m.stale<3);
+      if(!pressing&&target===goal)this.cornerChoice(b,m,goal,next,look);
+      this.speed=m.steer(b,target,target===m.gap||m.around?null:goal?next:null,look,b.path.length===1&&brake,pressing);
       if(target||this.speed>1e-5)m.travelTicks++;
       if(this.speed>1e-5)this.motionStep(b,m,target||stop.points.at(-1));
       if(aim)m.face(bearing(b,aim),true);
@@ -1440,7 +1733,7 @@ class Simulation {
       }
       const burst=stop.actions[this.action];
       if(this.movingShot(burst)){
-        if(!this.round&&(!this.visible(b,this.actor[burst.id])||this.motion&&this.behind(this.actor[burst.id])))return;
+        if(!this.round&&(!this.firingLane(b,this.actor[burst.id])||this.motion&&this.behind(this.actor[burst.id])))return;
       }else if(burst?.type!=='miss'||burst.mode!=='approach')return;
       else if(!this.round){
         const length=b.path.reduce((d,p,i)=>d+World.dist(p,b.path[i-1]||b),0);
@@ -1453,6 +1746,7 @@ class Simulation {
     if(!act){this.index++;this.begin();return;}
     if(this.motion){
       const target=this.aimTarget(act,this.item);
+      if(!b.path.length&&!target&&this.lane?.act===act&&this.runout(act))return;
       // Release the trigger briefly if cover crosses a burst. Never
       // count a round without sight, or shorten the weapon interval.
       if(this.round&&this.movingShot(act)&&!target&&!this.burstWide&&sound[this.item]&&
@@ -1656,6 +1950,23 @@ class Simulation {
     g.state='chasing';g.pursuing=goal;g.path=path;g.startTravel=true;
     g.turn=0;g.age=this.rng.next()%100; // plot_course_for_actor
     g.segment=null;g.traveled=0;g.blocked=0;
+    this.plotTravel(g);
+  }
+  // chrlvTickGoPos and chrlvPlotCourseRelated. Replot to the sampled
+  // destination, not Bond's live position. Age is randomized on a replot.
+  checkCourse(g){
+    const q=g.path[0];
+    if(g.magic||!q||!g.pursuing)return;
+    if(g.restartGoal!==q||!g.restart){
+      const distance=Math.abs(q.x-g.x)+Math.abs(q.z-g.z);
+      g.restart=Math.min(65535,300+2*Math.trunc(distance/(guardSpeed*(g.turn ? .8 : 1))));
+      g.restartGoal=q;
+    }else g.restart-=dt;
+    if(g.lastMove>=this.tick-60&&g.restart>0)return;
+    const path=World.npcPath(g,g.pursuing);
+    if(!path.length)return;
+    g.path=path;g.age=this.rng.next()%100;g.blocked=0;
+    this.plotTravel(g);
   }
   guard(g){
     const b=this.bond,time=this.tick;
@@ -1684,6 +1995,7 @@ class Simulation {
     if(g.state==='chasing'&&g.path.length&&this.recentObservers<10){
       if(this.sees(g))return this.attack(g);
       g.lastWalk=time; // chrlvTickGoPos also runs during offscreen travel
+      this.checkCourse(g);
       this.move(g,guardSpeed);
       return;
     }
@@ -1744,6 +2056,7 @@ class Simulation {
     if(h.rolls===1){h.firstPad=h.pad;h.firstRoll=byte;}
     h.path=World.escapePath(h,h.pad);h.state='running';h.age=this.rng.next()%100;
     h.turn=0;h.segment=null;h.traveled=0;
+    this.plotTravel(h);
     // get_sound_at_range chooses a side for an unarmed runner on animation start.
     if(newRun)h.flip=this.rng.next()&1;
     this.log(label(h.id)+' → '+h.pad.toString(16).toUpperCase());
@@ -1795,6 +2108,7 @@ class Simulation {
       for(const d of this.doors)d.update(this.tick,this.bodies);
     const shots=this.shots;
     this.player();
+    roomView.update(this);
     if(this.tracker)this.resolveTracker();
     if(this.shots===shots)this.noise=handNoise(this.noise,this.item,false);
     for(const a of this.people)if(a.ai!==1026)this.guard(a);
@@ -1802,6 +2116,12 @@ class Simulation {
     this.recentObservers=0;
     for(const g of this.people)if(g.state!=='removed'&&g.lastSeen>0&&this.tick-g.lastSeen<120)this.recentObservers++;
     for(const h of this.hostages)this.hostage(h);
+    // chr.c updates PROPFLAG_ONSCREEN after the action tick. Only a
+    // visible, non-magic travelling character stamps the course timer.
+    for(const a of this.people){
+      a.onScreen=!a.dead&&a.state!=='escaped'&&this.inFrame(a);
+      if(a.onScreen&&!a.magic&&(a.state==='chasing'||a.state==='running'))a.lastVisible=this.tick;
+    }
     this.done=this.tick>=this.cfg.limit*60||(this.finish!=null&&!this.tracker&&this.hostages.every(h=>
       h.escape!=null||h.dead||h.state==='captive'&&!this.actor[h.partner].dead&&this.actor[h.partner].state==='aiming'));
   }

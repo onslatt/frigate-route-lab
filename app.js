@@ -273,7 +273,7 @@ function edit(){
   $('relocate').onclick=()=>{moving=!moving;$('relocate').textContent=moving?'Cancel move':'Move';if(moving)notice('Choose a new floor position for this stop');};
   $('delete').onclick=()=>{route.splice(selected,1);selected=-1;update();};
   const targets=sim.people.filter(g=>g.ai!==1026).map(g=>({
-    id:g.id,clear:!g.dead&&sim.visible(s,g),distance:dist(s,g)
+    id:g.id,clear:!g.dead&&sim.firingLane(s,g),distance:dist(s,g)
   })).sort((a,b)=>b.clear-a.clear||a.distance-b.distance);
   $('kill').onclick=()=>{
     const target=targets.find(g=>!s.actions.some(a=>a.type==='kill'&&a.id===g.id))||targets[0];
@@ -297,7 +297,7 @@ function edit(){
       target.className='victim';target.setAttribute('aria-label','Kill target');
       target.title='Clear shots from this stop at current guard positions appear first';
       for(const g of targets)target.add(new Option(label(g.id)+(g.clear?' · clear':''),g.id));
-      target.value=a.id;target.onchange=()=>{a.id=+target.value;delete a.fireWide;update();};
+      target.value=a.id;target.onchange=()=>{a.id=+target.value;if(pairIds.includes(a.id))delete a.ignoreSight;delete a.fireWide;update();};
       if(a.fireWide&&!a.ignoreSight){
         const note=document.createElement('em');note.style.cssText='width:100%;order:1';
         note.textContent='Fires wide if the guard is out of sight.';el.append(note);
@@ -331,7 +331,7 @@ function edit(){
     }
     if(a.type==='kill'){
       const field=document.createElement('label'),toggle=document.createElement('input');
-      toggle.type='checkbox';toggle.checked=!!sim.movingShot(a);toggle.disabled=!!a.ignoreSight;
+      toggle.type='checkbox';toggle.checked=!!sim.movingShot(a);toggle.disabled=!!a.ignoreSight&&!pairIds.includes(a.id);
       toggle.onchange=()=>{a.onSight=toggle.checked;update();};
       field.title='In physics, turn and steer once the guard is visible. Leave unchecked to aim only at the stop.';
       field.append(toggle,' Fire on approach');el.append(field);
@@ -339,7 +339,7 @@ function edit(){
       override.type='checkbox';override.checked=!!a.ignoreSight;override.className='ignoreSight';
       override.onchange=()=>{if(override.checked)a.ignoreSight=true;else delete a.ignoreSight;update();};
       ignore.title='Fire at the waypoint even if the target is obscured. Overrides Fire on approach for this kill.';
-      ignore.append(override,' Ignore line of sight');el.append(ignore);
+      ignore.append(override,' Ignore line of sight');if(!pairIds.includes(a.id))el.append(ignore);
     }
     if(a.type==='wait'){
       const n=document.createElement('input');n.type='number';n.min=0;n.step=.01;n.value=a.seconds;
@@ -584,7 +584,7 @@ function draw(){
     });
     const s=route[selected];
     if($('vision').checked&&s&&on(s)){
-      for(const g of sim.people.filter(on))if(!g.dead&&g.ai!==1026&&sim.visible(s,g))line(at(s),at(g),'#ffbc7870');
+      for(const g of sim.people.filter(on))if(!g.dead&&g.ai!==1026&&sim.firingLane(s,g))line(at(s),at(g),'#ffbc7870');
     }
     const occupied=[],ids=[];
     if(on(sim.bond))occupied.push(at(sim.bond));
@@ -614,7 +614,7 @@ function draw(){
       if(g.state==='fading')ctx.globalAlpha=Math.min(1,(g.remove-sim.tick)/fadeTicks);
       const q=at(g),host=g.ai===1026,taker=pairIds.includes(g.id);
       occupied.push(q);
-      if($('vision').checked&&s&&!on(s)&&!host&&!g.dead&&sim.visible(s,g))
+      if($('vision').checked&&s&&!on(s)&&!host&&!g.dead&&sim.firingLane(s,g))
         dot(q,10,'#ffbc7820','#ffbc78');
       const color=g.dead?'#738294':host?gold:red;
       if($('traffic').checked&&!g.dead){

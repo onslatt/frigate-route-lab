@@ -142,6 +142,61 @@ function checks(){
     assert(opening.motion.boostTicks>0&&opening.watchItem==='Tracker'&&opening.shots===1&&opening.kills===1,'ramp to first pause at sustained pace');
   }
 
+  {
+    const s=new Simulation([],{...settings,physics:true}),b=s.bond,t=s.actor[1];
+    const point=(x,z,y=355)=>{
+      const t=World.tiles.findIndex(q=>!q.flat&&Math.abs(q.y-y)<12&&World.contains(q,{x,z}));
+      assert(t>=0,'test point on deck');return {x,z,t};
+    };
+    Object.assign(b,point(235,-256));
+    assert(s.shotCover(b,t)?.model.startsWith('bridge_console'),'console footprint');
+    assert(!s.firingLane(b,t),'blocked marker in editor');
+    const act={type:'kill',id:1,part:'head',shots:1,ignoreSight:true,fireWide:true};
+    assert(!s.fire(act,1)&&!t.dead&&!s.shots&&s.missed===1,'no forced or fallback fire through console');
+    const g=s.actor[15];
+    assert(s.shotCover(point(-146,-1544),g)?.model==='metal_chair1','low chair');
+    assert(!s.shotCover(point(-54,-1508),g),'clean lane beyond chair');
+    const test=new Simulation(compile(recordRoute('aceSA')),{...videoSA.settings,physics:true});
+    const step=test.motionStep;
+    let exitX=-Infinity,peak=0,ticks=0;
+    test.motionStep=function(b,m,g){
+      const old={x:b.x,z:b.z,t:b.t},v=this.speed;
+      step.call(this,b,m,g);
+      assert(World.dist(b,old)<=v+1e-6,'no gain from wall or door');
+      if(b.z<90&&b.z>0&&b.x>-330){exitX=Math.max(exitX,b.x);ticks++;}
+      if(b.z<0&&b.z>-500)peak=Math.max(peak,m.boost);
+    };
+    while(test.index===0&&!test.done)test.step();
+    assert(ticks>10&&exitX<=-300&&test.index===1&&peak===1.25,'early turn into port passage under boost');
+  }
+
+  {
+    const s=new Simulation([],{...settings,physics:true}),g=s.actor[16];
+    const goal={...g,x:g.x+4};
+    s.tick=500;s.rendered=new Set();g.path=[goal];g.onScreen=false;
+    s.plotTravel(g);
+    assert(g.magic&&g.lastVisible===-1,'offscreen fresh pursuit can start magic immediately');
+    g.onScreen=true;s.plotTravel(g);
+    assert(!g.magic,'onscreen flag prevents immediate plot');
+    g.onScreen=false;g.lastVisible=500;s.tick=680;
+    assert(s.travelMode(g,goal)&&!g.magic,'strict NTSC boundary 180');
+    s.tick=681;assert(s.travelMode(g,goal)&&g.magic,'strict NTSC boundary 181');
+    s.tick=683;s.rendered.add(roomOf(g));
+    assert(!s.travelMode(g,goal)&&!g.magic&&g.lastVisible===683,'rendered segment cancels travel');
+    s.tick=900;assert(s.travelMode(g,goal)&&!g.magic&&g.lastVisible===683,'room visibility alone does not refresh prop time');
+    s.rendered.clear();g.onScreen=true;
+    assert(s.travelMode(g,goal)&&g.magic,'new entry gets one tick');
+    s.tick+=2;
+    assert(!s.travelMode(g,goal)&&!g.magic&&g.lastVisible===902,'on-screen prop interrupts existing magic');
+    const related=roomView.rooms[roomOf(g)].links[0].to;
+    const adjacent=World.tiles.find(t=>t.room===related);
+    s.rendered.add(related);
+    assert(!s.hiddenSegment(g,adjacent),'adjacent rendered room blocks magic');
+    assert(roomView.rooms.reduce((n,r)=>n+r.links.length,0)===188,'94 portal links');
+    assert(arrivedLaterally({x:0,z:0},{x:35,z:0},{x:18,z:0},5)&&
+      !arrivedLaterally({x:0,z:0},{x:35,z:0},{x:18,z:5},5),'swept waypoint range');
+  }
+
   checkPhysics();
   function checkPhysics(){
     // Physics is independent of fitted travel times, speed and per-leg jitter.
@@ -340,14 +395,14 @@ const straight=new BondMotion();
     assert(destination(h.firstRoll)===h.firstPad,'first destination byte '+h.id);
   }
   // A moving guard can leave a scripted firing lane before Bond arrives.
-  function checkBursts(path,result,shots,kills,skippedIds){
+  function checkBursts(path,result,shots,kills,skippedIds,partial=0){
     const actions=path.flatMap(stop=>stop.actions);
     const planned=actions.filter(a=>['kill','miss'].includes(a.type));
     const skipped=planned.filter(a=>a.type==='kill'&&skippedIds.includes(a.id));
     const rounds=xs=>xs.reduce((n,a)=>n+defaultShots(a),0);
     assert(rounds(planned)===shots&&planned.filter(a=>a.type==='kill').length===kills,'planned video totals');
     assert(result.skipped===skippedIds.length&&result.kills===kills-skippedIds.length&&
-      result.shots===shots-rounds(skipped.filter(a=>!a.fireWide)),'seed 123 live burst totals');
+      result.shots===shots+partial-rounds(skipped.filter(a=>!a.fireWide)),'seed 123 live burst totals');
   }
   assert(video.index===25&&Math.floor(row.route)===presets.ace00.target&&row.boat===row.route&&row.objective>row.boat&&
     video.events.filter(e=>e.message==='Back in Boat at 1:03').length===1,'boat trigger and continued escape timing');
@@ -362,8 +417,9 @@ const straight=new BondMotion();
       shot.fire({type:'kill',id:to,shots:1},1)&&shot.actor[to].dead,'shot across linked decks '+from);
     assert(shot.firingUntil>shot.tick&&!shot.lines.length,'firing flash without shot lines');
   }
-  checkBursts(preset,row,41,9,[11,10]);
-  assert(!video.actor[11].dead&&!video.actor[10].dead&&video.actor[8].dead,'return corridor sight at seed 123');
+  checkBursts(preset,row,41,9,[11,10,8],1);
+  assert(video.events.filter(e=>e.message.includes(' at G8')).length===1,'first round before G8 left the lane');
+  assert(!video.actor[11].dead&&!video.actor[10].dead&&!video.actor[8].dead,'return corridor sight at seed 123');
   assert(row.engine<row.bugThrow&&row.bugThrow<row.bridge&&row.bridge<row.route,'video device order');
   assert(row.bug===null&&row.bugMiss===row.bugThrow+2,'original video layout turns away before landing');
   assert(row.H5Shot<row.H4Shot&&row.H4Shot<row.H2Shot&&row.H2Shot<row.H3Shot&&
@@ -398,8 +454,8 @@ const straight=new BondMotion();
   assert(column('H1BestTravel')==='8,8,8'&&column('H1Gap')==='2,0,'&&column('H6Gap')===',,','batch CSV gaps');
   assert(JSON.stringify(row)===JSON.stringify(trial(false,{},preset).result()),'video replay parity');
   for(const [key,shots,kills,order] of [
-    ['engine',47,9,'56231'],['fast00',44,16,'54231'],
-    ['aceSA',37,10,'32541'],['introSA',57,14,'13254']
+    ['engine',47,9,'5621'],['fast00',44,16,'54231'],
+    ['aceSA',37,10,'2541'],['introSA',57,14,'1254']
   ]){
     const spec=presets[key],path=compile(recordRouteV2(key));
     const run=trial(true,spec,path),result=run.result();
@@ -408,15 +464,16 @@ const straight=new BondMotion();
     assert(result.boat!=null&&result.boat===result.route&&tiles[run.bond.t].room===boatRoom,key+' boat exit room');
     assert(JSON.stringify(result)===JSON.stringify(trial(false,spec,path).result()),key+' replay parity');
     assert(result.route!=null&&Math.floor(result.route)===spec.target,key+' boat return');
-    checkBursts(path,result,shots,kills,{fast00:[11,0,2],engine:[10],aceSA:[31],introSA:[2]}[key]||[]);
+    checkBursts(path,result,shots,kills,{fast00:[33,11,0,2],engine:[10,15],aceSA:[15],introSA:[15]}[key]||[]);
     if(key==='engine'){
       const deck=run.events.filter(e=>e.message.includes('into deck'));
       assert(deck.length===12&&deck[0].message.includes('1/9')&&deck[8].message.includes('9/9')&&
         deck[8].time<4.5&&deck[9].time>result.bugThrow&&deck[11].time<result.H1Shot,'engine bridge bursts');
     }
-    if(key==='engine'||key==='aceSA')assert(result.H1PadRetry>0&&result.H1GuardBlock>0&&
+    if(key==='engine'||key==='aceSA')assert((key==='engine'?result.H1PadRetry>0:result.H1PadRetry===0)&&result.H1GuardBlock>0&&
       Math.abs(result.H1Traffic-result.H1Blocked-result.H1PadRetry-result.H1Detour)<1e-9,
       'discarded magic progress, guard delay and walking time');
+    if(key==='aceSA'||spec.intro)assert(result.H3Shot==null&&run.events.some(e=>e.message.includes('T3 blocked by metal_chair1')),'timed chair obstruction');
     const takers=pairIds.map(id=>run.actor[id]).filter(g=>g.dead).sort((a,b)=>a.shot-b.shot);
     assert(takers.map(g=>label(g.id)[1]).join('')===order,key+' taker order');
     assert(result.bugThrow>0&&result.engine>0&&Math.max(result.bugThrow,result.engine)<result.bridge&&
@@ -424,7 +481,7 @@ const straight=new BondMotion();
     assert(result.bug===null&&Math.abs(result.bugMiss-result.bugThrow-2)<1e-8,key+' leaves room before landing');
     if(spec.intro){
       assert(result.H1FirstHit===0&&result.H1Shot>result.bugThrow&&result.H1Release>result.H1Shot&&
-        result.H1Shot<result.H3Shot,'intro first hit and corridor kill');
+        result.H1Shot<result.H2Shot,'intro first hit and corridor kill');
       const initial=new Simulation(path,{...settings,...spec});
       assert(initial.actor[1].ai===2&&initial.hostages[0].state==='captive','intro wound keeps H1 captive');
       assert(initial.heard===0&&initial.witnessAlerts===2&&[0,2].every(id=>initial.actor[id].state==='alert'&&
@@ -449,6 +506,7 @@ const straight=new BondMotion();
     observers[4].sawDeath===scene.tick&&victim.notifyIndex===null,'death witness, behind guard and scan continuation');
   const injury=new Simulation([],settings),taker=injury.actor[1],captive=injury.actor[44];
   const twoShots={type:'kill',id:1,shots:2,part:'chest'};
+  Object.assign(injury.bond,{x:114,z:-94,t:World.tiles.find(t=>t.deck===0&&World.contains(t,{x:114,z:-94})).t});
   injury.visible=()=>true;
   injury.tick=2;injury.fire(twoShots,1);
   injury.visible=()=>false;
@@ -682,18 +740,18 @@ const straight=new BondMotion();
   const s=trial(false,{},compile(watch));
   assert(s.missed===1&&!s.actor[1].dead,'default blocked target');
   assert(s.watchTime===222&&s.tick>=222,'watch transitions advance mission time');
-  const forced=structuredClone(watch);
+  const forced=structuredClone(watch);forced[0].actions[2].id=8;
   forced[0].actions[2].ignoreSight=true;
   const ignored=trial(false,{},compile(forced));
-  assert(ignored.kills===1&&ignored.missed===0&&ignored.actor[1].dead&&ignored.shots===4,
+  assert(ignored.kills===1&&ignored.missed===0&&ignored.actor[8].dead&&ignored.shots===4,
     'only the selected obstructed burst bypasses sight');
   assert(!ignored.fire(forced[0].actions[2],1)&&ignored.kills===1,'override still rejects dead guards');
   const noGun=new Simulation([],settings);
   noGun.item='Defuser';
-  assert(!noGun.fire(forced[0].actions[2],1)&&!noGun.actor[1].dead,'override requires a weapon');
+  assert(!noGun.fire(forced[0].actions[2],1)&&!noGun.actor[8].dead,'override requires a weapon');
   const gated=compile([{...recordRoute()[0],actions:[{...forced[0].actions[2],onSight:true,shots:1}]}]);
   const atStop=trial(true,{},gated);
-  assert(atStop.actor[1].shot===atStop.legs[0].arrived,'ignore sight fires at the waypoint, never on departure');
+  assert(atStop.actor[8].shot===atStop.legs[0].arrived,'ignore sight fires at the waypoint, never on departure');
   const pauses=example([]);
   pauses[0].actions=[{type:'quick'},{type:'equip',item:'Defuser',seconds:.5}];
   const quick=trial(false,{},compile(pauses));
