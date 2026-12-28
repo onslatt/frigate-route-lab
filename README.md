@@ -1,6 +1,6 @@
 # Frigate Route Lab
 
-A browser-based simulator for testing GoldenEye 007 **Frigate** (SA / 00A) routes, lures, and hostage-escape timings.
+A browser-based simulator for testing GoldenEye 007 Frigate (SA / 00A) routes, lures, and hostage-escape timings.
 
 ## Running the App
 
