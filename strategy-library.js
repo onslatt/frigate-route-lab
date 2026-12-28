@@ -157,6 +157,16 @@ const strategyLibrary=(()=>{
       (failed.length?' Skipped '+failed.length+' invalid file(s) · '+failed.slice(0,3).join(', '):'');
     $('strategyFilter').value='';$('strategySearch').value='';refresh();
   }
+  // A partial Pages upload can leave the two pre-fix JSON files on the server.
+  // Use the bundle only when the complete file matches the retired revision.
+  function publishedFile(path,raw){
+    if(!/^00A T5 T[46] E T2 T3 H T1 B[.]json$/.test(path))return raw;
+    const bundled=offlineRoutes[publishedOrder.get(path)]?.[1];
+    if(!bundled)return raw;
+    const prior=structuredClone(bundled);
+    Object.assign(prior.route.at(-2),{x:-10,z:-52,t:1827});
+    return JSON.stringify(raw)===JSON.stringify(prior)?bundled:raw;
+  }
   async function published(){
     let entries=offlineRoutes;
     if(location.protocol!=='file:'){
@@ -176,7 +186,7 @@ const strategyLibrary=(()=>{
               if(!/\.json$/i.test(path)||parts.some(p=>!p||p==='.'||p==='..'))throw Error('Invalid path');
               const response=await fetch('strategies/'+parts.map(encodeURIComponent).join('/'),{cache:'no-cache'});
               if(!response.ok)throw Error('Unavailable');
-              entries.push([path,await response.json()]);
+              entries.push([path,publishedFile(path,await response.json())]);
             }catch{failures++;}
           }));
         }
