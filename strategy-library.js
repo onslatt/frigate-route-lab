@@ -42,7 +42,8 @@ const strategyLibrary=(()=>{
     // their exact action lists so the editor can also test missed throws.
     for(const {actions} of data.route){
       for(let i=0;i<actions.length;i++){
-        if(actions[i].type!=='bug')continue;
+        // A backwards exit needs the live flight window. Preserve its planned actions.
+        if(actions[i].type!=='bug'||actions[i].backpedal)continue;
         let next=i+1;
         while(['wait','quick'].includes(actions[next]?.type))next++;
         actions.splice(i+1,next-i-1,...trackerHold());

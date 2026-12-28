@@ -3143,7 +3143,7 @@ const offlineRoutes=[
     },
     {
      "x": -270,
-     "z": -1631,
+     "z": -1651,
      "t": 399,
      "seconds": 0,
      "actions": [
@@ -3791,6 +3791,222 @@ const offlineRoutes=[
     "burst": 3,
     "physics": true
    }
+  }
+ ],
+ [
+  "SA T5 E B T1 T2 T3 H.json",
+  {
+   "version": 2,
+   "preset": "",
+   "name": "SA T5 E B T1 T2 T3 H",
+   "target": 56,
+   "settings": {
+    "difficulty": "SA",
+    "intro": false,
+    "physics": true,
+    "speed": 12.288462771174816,
+    "jitter": 0,
+    "seed": 123,
+    "limit": 180,
+    "previous": 0,
+    "burst": 3
+   },
+   "route": [
+    {
+     "x": 15,
+     "z": 105,
+     "t": 264,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": 222,
+     "z": -982,
+     "t": 1620,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": -213,
+     "z": -1009,
+     "t": 1453,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": 45,
+     "z": -1533,
+     "t": 944,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": -194,
+     "z": -1579,
+     "t": 937,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": -208,
+     "z": -1273,
+     "t": 1290,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "kill",
+       "id": 20,
+       "shots": 1,
+       "part": "head",
+       "onSight": true
+      }
+     ]
+    },
+    {
+     "x": 198,
+     "z": -942,
+     "t": 1307,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": 165,
+     "z": -2024,
+     "t": 711,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "equip",
+       "item": "Defuser",
+       "seconds": 0
+      },
+      {
+       "type": "defuse",
+       "target": "engine"
+      }
+     ]
+    },
+    {
+     "x": 232,
+     "z": -1117,
+     "t": 1348,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": -185,
+     "z": -1276,
+     "t": 1404,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": -213,
+     "z": -1009,
+     "t": 1453,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": 239,
+     "z": -964,
+     "t": 1620,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": 98,
+     "z": -80,
+     "t": 1822,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "defuse",
+       "target": "bridge"
+      }
+     ]
+    },
+    {
+     "x": 150,
+     "z": -105,
+     "t": 1818,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "switch",
+       "item": "D5K"
+      },
+      {
+       "type": "kill",
+       "id": 1,
+       "shots": 1,
+       "part": "head",
+       "onSight": true
+      }
+     ]
+    },
+    {
+     "x": 213,
+     "z": -1252,
+     "t": 1626,
+     "seconds": 0,
+     "actions": []
+    },
+    {
+     "x": -66,
+     "z": -1274,
+     "t": 1652,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "kill",
+       "id": 9,
+       "shots": 1,
+       "part": "head",
+       "onSight": true
+      }
+     ]
+    },
+    {
+     "x": -130,
+     "z": -1420,
+     "t": 1668,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "kill",
+       "id": 15,
+       "shots": 1,
+       "part": "head",
+       "onSight": true
+      }
+     ]
+    },
+    {
+     "x": -270,
+     "z": -1651,
+     "t": 399,
+     "seconds": 0,
+     "actions": [
+      {
+       "type": "equip",
+       "item": "Tracker",
+       "seconds": 0
+      },
+      {
+       "type": "bug",
+       "backpedal": true
+      }
+     ]
+    },
+    {
+     "x": -436,
+     "z": 126,
+     "t": 12,
+     "seconds": 0,
+     "actions": []
+    }
+   ]
   }
  ]
 ];
