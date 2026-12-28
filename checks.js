@@ -197,6 +197,47 @@ function checks(){
       !arrivedLaterally({x:0,z:0},{x:35,z:0},{x:18,z:5},5),'swept waypoint range');
   }
 
+  {
+    const ace=recordRoute('ace00'),engineRoute=recordRoute('engine'),failed=recordRoute('fast00');
+    for(const [r,ns] of [[engineRoute,[2,13,17]],[failed,[4,11,14]]])
+      for(const n of ns)assert(!r[n-1].actions.some(a=>['miss','kill'].includes(a.type)),'no fire at '+n);
+    for(const p of [ace[16],engineRoute[18]]){
+      assert(p.actions.find(a=>a.id===15)?.onSight===false&&roomOf(p)===9,'T3 shot inside room');
+    }
+    for(const [key,route] of [['ace00',ace],['engine',engineRoute]]){
+      const s=new Simulation(compile(route),{...presets[key],physics:true,seed:123,previous:0,burst:3,limit:120});
+      const m=s.motion,step=s.motionStep,sample=m.sampleHead,window=[];
+      let reverse=0,seen=0,lost=0,first=0,over=0,blocked=false;
+      m.sampleHead=function(){
+        sample.call(this);
+        window.push(s.speed/scale);
+        if(window.length>60)window.shift();
+        assert(Math.abs(this.head60-window.reduce((x,y)=>x+y,0)/window.length)<1e-8,'60 tick head speed');
+      };
+      s.motionStep=function(b,m,g){
+        const before={x:b.x,z:b.z};
+        step.call(this,b,m,g);
+        const loss=s.speed-World.dist(before,b);
+        if(loss>1&&m.head60>10)blocked=true;
+        if(this.index===1&&before.x>185&&before.z>=-150){first++;lost+=loss;}
+        if(key==='ace00'&&this.index>=14&&this.index<=15&&b.x>205&&b.x<260)
+          over=Math.max(over,-1260-b.z);
+      };
+      while(!s.done&&!s.boat){
+        s.step();
+        if(s.tracker){
+          if(s.trackerVisible())seen++;
+          if(m.forward<0)reverse++;
+        }
+      }
+      assert(first>25&&lost<.01,'clear fast turn after waypoint 1');
+      assert(over<=10,'no deep doorway overshoot');
+      assert(blocked,'potential speed maintained at contact');
+      const r=s.result();
+      assert(seen===trackerFlightTicks/dt&&reverse>=50&&r.bug&&r.H3Shot&&r.boat,'backwards throw, T3 and return');
+    }
+  }
+
   checkPhysics();
   function checkPhysics(){
     // Physics is independent of fitted travel times, speed and per-leg jitter.
@@ -369,7 +410,7 @@ const straight=new BondMotion();
   }
   const fail=example([4]);fail[0].actions=[{type:'wait',seconds:4},{type:'kill',id:22,part:'head'}];
   assert(trial(false,{},compile(fail)).actor[49].dead,'taker deadline');
-  const preset=compile(recordRoute()),video=trial(true,{},preset),row=video.result();
+  const preset=compile(recordRouteV2("ace00")),video=trial(true,{},preset),row=video.result();
   function checkPipeWait(run){
     const i=run.route.findIndex(stop=>stop.actions.some(a=>a.type==='wait')&&World.dist(stop,World.pipeCentre)<.01);
     assert(i>0&&run.route[i].t===World.pipeCentre.t&&run.route[i].actions[0].seconds===1.5,'editable wait between pipes');
@@ -680,7 +721,7 @@ const straight=new BondMotion();
   menuSim.step();
   assert(menuSim.noise>0&&menuSim.noise<residual,'noise continues decaying with defuser');
   // Compare the same approach and stop time with and without the four PP7 shots.
-  const lure=new Simulation(preset,settings),quietRoute=recordRoute();
+  const lure=new Simulation(preset,settings),quietRoute=recordRouteV2("ace00");
   quietRoute[0].actions.splice(0,2,{type:'wait',seconds:shotInterval('PP7')/60});
   const quiet=new Simulation(compile(quietRoute),settings,false),origins=[];
   while(lure.shots<4&&!lure.done){
@@ -700,7 +741,7 @@ const straight=new BondMotion();
   assert(lure.noise>7&&lure.noise<8.3726,'PP7 noise carries into D5K');
   while(lure.tick<360)lure.step();
   assert([0,2].every(id=>lure.actor[id].state==='chasing'),'guards investigate shot');
-  const fastLure=new Simulation(compile(recordRoute('fast00')),{...settings,...presets.fast00});
+  const fastLure=new Simulation(compile(recordRouteV2('fast00')),{...settings,...presets.fast00});
   while(fastLure.tick<360)fastLure.step();
   assert(fastLure.shots===4&&fastLure.item==='D5K'&&[0,2].every(id=>
     fastLure.actor[id].lastHeard===186&&fastLure.actor[id].state==='chasing'&&

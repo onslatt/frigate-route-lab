@@ -2,7 +2,7 @@
 
 // Increment the model ID for changes that can affect seeded results.
 // The fragment version describes the encoding, independent of the model.
-const modelId='9.4', fragmentPrefix='#r=2.',legacyPrefix='#r=1.';
+const modelId='9.5.1', fragmentPrefix='#r=2.',legacyPrefix='#r=1.';
 const publishedSite='https://onslatt.github.io/frigate-route-lab/';
 const maxLinkData=131072, maxRouteBytes=1024*1024;
 
@@ -77,11 +77,11 @@ function expandPlan(packed){
 const actionFields=[
   ['kill','id','shots','part','onSight','fireWide'],['miss','shots','mode','interval'],
   ['switch','item'],['equip','item','seconds','ticks'],['wait','seconds'],
-  ['quick'],['bug'],['defuse','target']
+  ['quick'],['bug','backpedal'],['defuse','target']
 ];
 const actionEnums={part:['head','chest'],mode:['wide','floor','approach'],
   item:['D5K','PP7','Phantom','Tracker','Defuser'],target:['bridge','engine'],
-  onSight:[false,true],fireWide:[false,true]};
+  backpedal:[false,true],onSight:[false,true],fireWide:[false,true]};
 // Clicks on the same map scale share a pixel grid. Store offsets only when
 // reversing the projection yields the exact original doubles on both axes.
 function unprojectClick(dx,dz,t,scale){

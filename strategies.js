@@ -66,7 +66,7 @@ const searchStrategies=(()=>{
 
 // The original video template stays calibrated. This copy uses the search settings.
 const autoPresets=(()=>{
-  const route=recordRoute('ace00');
+  const route=recordRouteV2('ace00');
   for(const s of route){
     delete s.arrival;
     s.seconds=0;

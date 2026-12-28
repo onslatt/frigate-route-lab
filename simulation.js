@@ -363,9 +363,38 @@ const presetsV2={
   aceSA:{name:'SA · 0:57 · Perfect Ace',difficulty:'SA',target:57},
   introSA:{name:'SA 0:54 2.3 Strategy',difficulty:'SA',target:54,intro:true}
 };
-const presets={...presetsV2,introSA:{...presetsV2.introSA,name:'SA · 0:54 · Intro (2.3)'}};
-const videoSA={"version":2,"preset":"aceSA","name":"Perfect Ace SA 0-57 video matched","target":57,"settings":{"difficulty":"SA","intro":false,"physics":true,"speed":12.288462771174816,"jitter":0,"seed":2689159309,"limit":180,"previous":0,"burst":3},"route":[{"x":-302,"z":-588,"t":152,"seconds":0,"actions":[]},{"x":-234,"z":-890,"t":167,"seconds":0,"actions":[]},{"x":-240,"z":-991,"t":1712,"seconds":0,"actions":[{"type":"kill","id":8,"shots":1,"part":"head","onSight":true}]},{"x":-270,"z":-1651,"t":399,"seconds":0,"actions":[{"type":"equip","item":"Tracker","seconds":0},{"type":"bug"},{"type":"quick"},{"type":"quick"},{"type":"wait","seconds":0.83},{"type":"switch","item":"D5K"}]},{"x":-72.53097425653449,"z":-1532.8285792474217,"t":1671,"seconds":0,"actions":[{"type":"kill","id":15,"shots":3,"part":"chest","onSight":true}]},{"x":-133,"z":-1258,"t":1652,"seconds":0,"actions":[{"type":"kill","id":9,"shots":1,"part":"head","onSight":true}]},{"x":229,"z":-987,"t":1620,"seconds":0,"actions":[]},{"x":-236,"z":-1275,"t":1456,"seconds":0,"actions":[{"type":"kill","id":30,"shots":1,"part":"head","onSight":true}]},{"x":-194,"z":-1579,"t":937,"seconds":0,"actions":[{"type":"kill","id":19,"shots":1,"part":"head","onSight":true}]},{"x":-219.49426338988042,"z":-1254.0800274215417,"t":1290,"seconds":0,"actions":[{"type":"kill","id":20,"shots":3,"part":"head","onSight":true}]},{"x":201.19149360434182,"z":-965.4627691820265,"t":1234,"seconds":0,"actions":[{"type":"kill","id":22,"shots":1,"part":"head","onSight":true}]},{"x":196,"z":-1175,"t":1093,"seconds":0,"actions":[{"type":"kill","id":24,"shots":3,"part":"chest","onSight":true}]},{"x":186,"z":-1569,"t":1078,"seconds":0,"actions":[{"type":"equip","item":"Defuser","seconds":0}]},{"x":188,"z":-1663,"t":724,"seconds":0,"actions":[]},{"x":165,"z":-2040,"t":711,"seconds":0,"actions":[{"type":"defuse","target":"engine"}]},{"x":264,"z":-1395,"t":1080,"seconds":0,"actions":[]},{"x":140,"z":-1127,"t":1440,"seconds":0,"actions":[{"type":"wait","seconds":0.5}]},{"x":-158,"z":-1275,"t":1405,"seconds":0,"actions":[{"type":"switch","item":"Phantom"},{"type":"miss","mode":"approach","shots":5,"interval":10}]},{"x":229,"z":-987,"t":1620,"seconds":0,"actions":[{"type":"miss","mode":"approach","shots":13,"interval":10}]},{"x":237,"z":-285,"t":49,"seconds":0,"actions":[]},{"x":187,"z":-108,"t":1816,"seconds":0,"actions":[{"type":"kill","id":1,"shots":3,"part":"chest","onSight":true}]},{"x":60,"z":-68,"t":1819,"seconds":0,"actions":[{"type":"equip","item":"Defuser","seconds":0},{"type":"defuse","target":"bridge"}]},{"x":-237,"z":-284,"t":171,"seconds":0,"actions":[]},{"x":-436,"z":126,"t":12,"seconds":0,"actions":[]}]};
-function recordRoute(key='ace00'){return key==='aceSA'?structuredClone(videoSA.route):recordRouteV2(key);}
+const displayNames={
+  "ace00": "00A · Perfect Ace · 1:03 WR",
+  "engine": "00A · Perfect Ace · 1:04 Engine Room Strat",
+  "fast00": "00A · Perfect Ace · 1:00 Failed Run",
+  "aceSA": "SA · Perfect Ace · 0:57 WR",
+  "introSA": "SA · BlackSecret · 0:54 Emu Strat"
+};
+const presets=Object.fromEntries(Object.entries(presetsV2).map(([id,v])=>[id,{...v,name:displayNames[id]}]));
+const videoSA={"version":2,"preset":"aceSA","name":"SA · 0:57 · Perfect Ace","target":57,"settings":{"difficulty":"SA","intro":false,"physics":true,"speed":12.288462771174816,"jitter":0,"seed":2689159309,"limit":180,"previous":0,"burst":3},"route":[{"x":-302,"z":-588,"t":152,"seconds":0,"actions":[]},{"x":-234,"z":-890,"t":167,"seconds":0,"actions":[]},{"x":-240,"z":-991,"t":1712,"seconds":0,"actions":[{"type":"kill","id":8,"shots":1,"part":"head","onSight":true}]},{"x":-270,"z":-1651,"t":399,"seconds":0,"actions":[{"type":"equip","item":"Tracker","seconds":0},{"type":"bug"},{"type":"quick"},{"type":"quick"},{"type":"wait","seconds":0.83},{"type":"switch","item":"D5K"}]},{"x":-72.53097425653449,"z":-1532.8285792474217,"t":1671,"seconds":0,"actions":[{"type":"kill","id":15,"shots":3,"part":"chest","onSight":true}]},{"x":-133,"z":-1258,"t":1652,"seconds":0,"actions":[{"type":"kill","id":9,"shots":1,"part":"head","onSight":true}]},{"x":229,"z":-987,"t":1620,"seconds":0,"actions":[]},{"x":-236,"z":-1275,"t":1456,"seconds":0,"actions":[{"type":"kill","id":30,"shots":1,"part":"head","onSight":true}]},{"x":-194,"z":-1579,"t":937,"seconds":0,"actions":[{"type":"kill","id":19,"shots":1,"part":"head","onSight":true}]},{"x":-219.49426338988042,"z":-1254.0800274215417,"t":1290,"seconds":0,"actions":[{"type":"kill","id":20,"shots":3,"part":"head","onSight":true}]},{"x":201.19149360434182,"z":-965.4627691820265,"t":1234,"seconds":0,"actions":[{"type":"kill","id":22,"shots":1,"part":"head","onSight":true}]},{"x":196,"z":-1175,"t":1093,"seconds":0,"actions":[{"type":"kill","id":24,"shots":3,"part":"chest","onSight":true}]},{"x":186,"z":-1569,"t":1078,"seconds":0,"actions":[{"type":"equip","item":"Defuser","seconds":0}]},{"x":188,"z":-1663,"t":724,"seconds":0,"actions":[]},{"x":165,"z":-2040,"t":711,"seconds":0,"actions":[{"type":"defuse","target":"engine"}]},{"x":264,"z":-1395,"t":1080,"seconds":0,"actions":[]},{"x":140,"z":-1127,"t":1440,"seconds":0,"actions":[{"type":"wait","seconds":0.5}]},{"x":-158,"z":-1275,"t":1405,"seconds":0,"actions":[{"type":"switch","item":"Phantom"},{"type":"miss","mode":"approach","shots":5,"interval":10}]},{"x":229,"z":-987,"t":1620,"seconds":0,"actions":[{"type":"miss","mode":"approach","shots":13,"interval":10}]},{"x":237,"z":-285,"t":49,"seconds":0,"actions":[]},{"x":187,"z":-108,"t":1816,"seconds":0,"actions":[{"type":"kill","id":1,"shots":3,"part":"chest","onSight":true}]},{"x":60,"z":-68,"t":1819,"seconds":0,"actions":[{"type":"equip","item":"Defuser","seconds":0},{"type":"defuse","target":"bridge"}]},{"x":-237,"z":-284,"t":171,"seconds":0,"actions":[]},{"x":-436,"z":126,"t":12,"seconds":0,"actions":[]}]};
+function recordRoute(key='ace00'){
+  if(key==='aceSA')return structuredClone(videoSA.route);
+  const route=recordRouteV2(key);
+  if(!['ace00','engine','fast00'].includes(key))return route;
+  const silent=key==='engine'?[2,13,17]:key==='fast00'?[4,11,14]:[];
+  // Start the last bridge burst slightly earlier, before a witness
+  // can cross the sight line during the fourth shot.
+  if(key==='fast00')Object.assign(route[21],{x:-197,z:-131,t:1831});
+  for(const n of silent){
+    const stop=route[n-1];
+    stop.actions=stop.actions.filter(a=>!['kill','miss'].includes(a.type));
+  }
+  for(const stop of route)for(const a of stop.actions){
+    if(a.type==='bug')a.backpedal=true;
+    if(a.type==='kill'&&a.id===15){
+      // A stationary shot at the old pad crosses the console edge.
+      const p={x:-135,z:-1410};
+      Object.assign(stop,p,{t:World.tiles.find(t=>t.room===9&&World.contains(t,p)).t});
+      if(key!=='fast00')a.onSight=false;
+    }
+  }
+  return route;
+}
 function recordRouteV2(key){
   const kill=(id,shots)=>({type:'kill',id,shots,part:'chest',
     ...(id===22?{onSight:true}:{})});
@@ -509,6 +538,7 @@ const bearing=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);
 const signedUnit=n=>Math.max(-1,Math.min(1,n));
 class BondMotion {
   constructor(){
+    this.headSamples=new Float64Array(60);this.headCount=0;this.headSum=0;
     this.forward=0;this.side=0;this.held=0;this.boost=1;
     this.strafe=1;this.stick=0;this.switches=0;this.aimTicks=0;
     this.yaw=null;this.turnTicks=0;this.turnRadians=0;this.boostTicks=0;
@@ -519,6 +549,25 @@ class BondMotion {
   // The speed bonus changes AFTER computing this tick's velocity.
   input(run,forwardOnly=false){
     this.drive(run?1:0,run&&!forwardOnly?this.strafe:0);
+  }
+  sampleHead(){
+    // Scalar local head displacement per NTSC tick, before collision.
+    // Sample once on the live clock, never from steering forecasts.
+    const i=this.headCount++%60,v=Math.hypot(this.forward,this.side);
+    this.headSum+=v-this.headSamples[i];this.headSamples[i]=v;
+  }
+  get head60(){return this.headSum/Math.max(1,Math.min(60,this.headCount));}
+  retreat(b,p,left){
+    const heli=bearing(b,gadgets.heli);
+    const delta=angleDiff(bearing(b,p)+Math.PI-heli);
+    const yaw=heli+Math.max(-.32,Math.min(.32,delta));
+    // Spend the remaining flight time backing up to the last clear
+    // section of the passage. Account for decay of current velocity.
+    const inertia=.93*(1-.93**left)/.07;
+    const demand=(World.dist(b,p)/scale+this.forward*inertia)/Math.max(.07,left-inertia);
+    this.drive(-Math.min(1,Math.max(0,demand/sprintForward)),0);
+    this.face(yaw);
+    return this.velocity();
   }
   drive(f,s){
     this.lastInput=f;this.turned=0;
@@ -574,7 +623,7 @@ class BondMotion {
     if(!onRamp)return;
     let sign=-1,heading;
     if(room===boatRoom||b.t===0||b.t===1){
-      heading=z<180?.23:z<218?1.15:.18;
+      heading=this.graphLine ? (z<160 ? -.1 : x< -398 ? .75 : .18) : (z<180 ? .23 : z<218 ? 1.15 : .18);
     }else if(b.t===2||b.t===3||b.t>=8&&x<-368){
       if(z<304)heading=Math.atan2(-387-x,36);
       else heading=2.6;
@@ -605,6 +654,16 @@ class BondMotion {
     }
     const d=World.dist(b,goal);
     let heading=bearing(b,goal);
+    if(this.bend?.goal===goal&&d<=this.bend.start&&!this.slow&&!stop&&!pressing){
+      // Only stick and yaw requests. The current head velocity, boost
+      // and the per-tick turn budget carry through the bend unchanged.
+      const {course,side,f,release,setup}=this.bend;
+      const wide=setup&&d>release;
+      this.drive(wide?1:f,d<=release?-side:side);
+      const yaw=wide?this.yaw+side*yawRate*.35:course-Math.atan2(this.side,this.forward);
+      this.face(aim?bearing(b,aim):yaw,!!aim);
+      return this.velocity();
+    }
     const crossing=pipePoint(goal)&&Math.abs(b.x-goal.x)>2&&Math.abs(pipeOffset(b))<5;
     // A short turn onto a stair can otherwise overshoot into the walkable
     // space below it. Brake before the lip, while both exits still exist.
@@ -697,6 +756,48 @@ class BondMotion {
   }
 }
 
+// For the graph lines only, test the next stick request before committing it.
+// The initial state, turn budget, acceleration and swept collision tests are
+// the same as for a hand-drawn route. An opening door still controls passage.
+function approachState(m){
+ return {forward:m.forward,side:m.side,stick:m.stick,held:m.held,boost:m.boost,boostTicks:m.boostTicks,yaw:m.yaw,
+    turnRadians:m.turnRadians,turnTicks:m.turnTicks,aimTicks:m.aimTicks,turned:m.turned};
+}
+function steerClear(controller,b,m,pre,goal,aim){
+ if(!goal||!pre||pre.yaw===null||Math.hypot(m.vx,m.vz)<.01)return;
+ const first=controller.legalStep(b,m.vx,m.vz,goal);
+ const steps=7;
+ if(first&&controller.legalStep(b,m.vx*steps,m.vz*steps,goal))return;
+ const v=Object.create(BondMotion.prototype),want=m.yaw,desire=m.lastInput,side=m.stick;
+ const distance=World.dist(b,goal);
+ let best=null,bestCost=Infinity;
+ const test=(f,s,angle)=>{
+   Object.assign(v,pre);
+   v.drive(f,s);v.face(angle,!!aim);v.velocity();
+   let q=controller.legalStep(b,v.vx,v.vz,goal);
+   if(!q)return;
+   let t=1;
+   for(;t<steps;t++){
+     let p=controller.legalStep(q,v.vx,v.vz,goal);
+     if(!p)break;
+     q=p;
+   }
+   const cost=(steps-t)*30+Math.hypot(v.vx-m.vx,v.vz-m.vz)+Math.abs(angleDiff(v.yaw-want))*(aim?22:2)+
+     (World.dist(q,goal)-distance)*.06+(pre.held&&f<=60/70?.15:0);
+   if(cost<bestCost){bestCost=cost;best={f,s,angle}}
+ };
+ for(let angle of [want,pre.yaw-yawRate,pre.yaw+yawRate,pre.yaw]){
+   test(desire,side,angle);test(1,-1,angle);test(1,1,angle);test(-1,-1,angle);test(-1,1,angle);
+ }
+ if(!best)return;
+ Object.assign(m,pre);
+ m.drive(best.f,best.s);m.face(best.angle,!!aim);
+ controller.speed=m.velocity();
+}
+function signature(route){
+ return JSON.stringify(route.map(s=>[s.x,s.z,s.t,s.actions.map(a=>[a.type,a.id,a.item,a.target,a.shots,a.part,a.onSight,a.seconds])]));
+}
+const graphLines=new Set(["[[-270,-1631,399,[[\"equip\",null,\"Tracker\",null,null,null,null,0],[\"bug\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"wait\",null,null,null,null,null,null,0.83]]],[-130,-1420,1668,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",15,null,null,1,\"head\",true,null]]],[-123,-1350,1667,[[\"kill\",9,null,null,1,\"head\",true,null]]],[213,-1252,1626,[]],[-213,-1009,1453,[]],[-218,-1498,1331,[]],[48,-1536,944,[]],[-219,-1567,938,[]],[-262,-1324,1298,[[\"kill\",20,null,null,1,\"head\",true,null]]],[-219,-1567,938,[]],[-176,-1831,721,[]],[-121.33333333333333,-1668,611,[]],[-92,-2300,811,[[\"kill\",28,null,null,1,\"head\",true,null]]],[70.42691726995898,-2303.429130142845,573,[]],[136,-1659,725,[]],[185.023,-1673.184,717,[]],[165,-2024,711,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"engine\",null,null,null,null]]],[232,-1117,1348,[]],[-185,-1276,1404,[]],[-213,-1009,1453,[]],[239,-964,1620,[]],[150,-105,1818,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",1,null,null,1,\"head\",true,null]]],[48,-98,1820,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"bridge\",null,null,null,null]]],[-436,126,12,[]]]","[[15,105,264,[]],[222,-982,1620,[]],[-213,-1009,1453,[]],[45,-1533,944,[]],[-194,-1579,937,[]],[-208,-1273,1290,[[\"kill\",20,null,null,1,\"head\",true,null]]],[202.4679,-962.015,1234,[[\"kill\",22,null,null,1,\"head\",true,null]]],[165,-2024,711,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"engine\",null,null,null,null]]],[232,-1117,1348,[]],[-185,-1276,1404,[]],[-213,-1009,1453,[]],[213,-1252,1626,[]],[-66,-1250,1652,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",9,null,null,1,\"head\",true,null]]],[-135,-1410,1668,[[\"kill\",15,null,null,1,\"head\",true,null]]],[-270,-1631,399,[[\"equip\",null,\"Tracker\",null,null,null,null,0],[\"bug\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"wait\",null,null,null,null,null,null,0.83]]],[-223,-172,1832,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",1,null,null,1,\"head\",true,null]]],[-10,-52,1827,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"bridge\",null,null,null,null]]],[-436,126,12,[]]]","[[-270,-1631,399,[[\"equip\",null,\"Tracker\",null,null,null,null,0],[\"bug\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"wait\",null,null,null,null,null,null,0.83]]],[-130,-1420,1668,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",15,null,null,1,\"head\",true,null]]],[-123,-1350,1667,[[\"kill\",9,null,null,1,\"head\",true,null]]],[213,-1252,1626,[]],[-213,-1009,1453,[]],[-218,-1498,1331,[]],[48,-1536,944,[]],[-219,-1567,938,[]],[-262,-1324,1298,[[\"kill\",20,null,null,1,\"head\",true,null]]],[-219,-1567,938,[]],[-176,-1831,721,[]],[-121.33333333333333,-1668,611,[]],[-92,-2300,811,[[\"kill\",28,null,null,1,\"head\",true,null]]],[70.42691726995898,-2303.429130142845,573,[]],[136,-1659,725,[]],[185.023,-1673.184,717,[]],[165,-2024,711,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"engine\",null,null,null,null]]],[232,-1117,1348,[]],[-185,-1276,1404,[]],[-213,-1009,1453,[]],[239,-964,1620,[]],[112,-78,1822,[[\"defuse\",null,null,\"bridge\",null,null,null,null]]],[-170,-120,1833,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",1,null,null,1,\"head\",true,null]]],[-436,126,12,[]]]","[[-270,-1631,399,[[\"equip\",null,\"Tracker\",null,null,null,null,0],[\"bug\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"wait\",null,null,null,null,null,null,0.83]]],[-110,-1445,1668,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",9,null,null,1,\"head\",true,null]]],[-130,-1420,1668,[[\"kill\",15,null,null,1,\"head\",true,null]]],[213,-1252,1626,[]],[-213,-1009,1453,[]],[-218,-1498,1331,[]],[48,-1536,944,[]],[-219,-1567,938,[]],[-266,-1341,1298,[[\"kill\",20,null,null,1,\"head\",true,null]]],[-219,-1567,938,[]],[-176,-1831,721,[]],[-121.33333333333333,-1668,611,[]],[-92,-2300,811,[[\"kill\",28,null,null,1,\"head\",true,null]]],[70.42691726995898,-2303.429130142845,573,[]],[136,-1659,725,[]],[185.023,-1673.184,717,[]],[165,-2024,711,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"engine\",null,null,null,null]]],[232,-1117,1348,[]],[-185,-1276,1404,[]],[-213,-1009,1453,[]],[239,-964,1620,[]],[44,-90,1820,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",1,null,null,1,\"head\",true,null]]],[22,-88,1820,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"bridge\",null,null,null,null]]],[-436,126,12,[]]]","[[-270,-1631,399,[[\"equip\",null,\"Tracker\",null,null,null,null,0],[\"bug\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"wait\",null,null,null,null,null,null,0.83]]],[-110,-1445,1668,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",9,null,null,1,\"head\",true,null]]],[-130,-1420,1668,[[\"kill\",15,null,null,1,\"head\",true,null]]],[213,-1252,1626,[]],[-213,-1009,1453,[]],[-218,-1498,1331,[]],[48,-1536,944,[]],[-219,-1567,938,[]],[-266,-1341,1298,[[\"kill\",20,null,null,1,\"head\",true,null]]],[-219,-1567,938,[]],[-176,-1831,721,[]],[-121.33333333333333,-1668,611,[]],[-92,-2300,811,[[\"kill\",28,null,null,1,\"head\",true,null]]],[70.42691726995898,-2303.429130142845,573,[]],[136,-1659,725,[]],[185.023,-1673.184,717,[]],[165,-2024,711,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"engine\",null,null,null,null]]],[232,-1117,1348,[]],[-185,-1276,1404,[]],[-213,-1009,1453,[]],[239,-964,1620,[]],[120,-64,1822,[[\"defuse\",null,null,\"bridge\",null,null,null,null]]],[-170,-120,1833,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",1,null,null,1,\"head\",true,null]]],[-436,126,12,[]]]","[[-270,-1631,399,[[\"equip\",null,\"Tracker\",null,null,null,null,0],[\"bug\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"wait\",null,null,null,null,null,null,0.83]]],[-130,-1420,1668,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",15,null,null,1,\"head\",true,null]]],[-123,-1350,1667,[[\"kill\",9,null,null,1,\"head\",true,null]]],[213,-1252,1626,[]],[-213,-1009,1453,[]],[-218,-1498,1331,[]],[48,-1536,944,[]],[-219,-1567,938,[]],[-262,-1324,1298,[[\"kill\",20,null,null,1,\"head\",true,null]]],[-219,-1567,938,[]],[-176,-1831,721,[]],[-121.33333333333333,-1668,611,[]],[-92,-2300,811,[[\"kill\",28,null,null,1,\"head\",true,null]]],[70.42691726995898,-2303.429130142845,573,[]],[136,-1659,725,[]],[185.023,-1673.184,717,[]],[165,-2024,711,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"engine\",null,null,null,null]]],[194,-1090,1251,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",22,null,null,1,\"head\",true,null]]],[232,-1117,1348,[]],[-185,-1276,1404,[]],[-213,-1009,1453,[]],[239,-964,1620,[]],[135,-108,1818,[[\"kill\",1,null,null,1,\"head\",true,null]]],[112,-78,1822,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"bridge\",null,null,null,null]]],[-436,126,12,[]]]","[[15,105,264,[]],[235,-970,1620,[]],[-236,-1275,1456,[]],[45,-1533,944,[]],[-194,-1579,937,[]],[-265,-1334,1298,[[\"kill\",20,null,null,1,\"head\",true,null]]],[-219,-1567,938,[]],[-176,-1831,721,[]],[-121.33333333333333,-1668,611,[]],[-92,-2300,811,[[\"kill\",28,null,null,1,\"head\",true,null]]],[70.42691726995898,-2303.429130142845,573,[]],[136,-1659,725,[]],[185.023,-1673.184,717,[]],[165,-2024,711,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"engine\",null,null,null,null]]],[232,-1117,1348,[]],[-185,-1276,1404,[]],[-213,-1009,1453,[]],[192.9424,-1255.835,1648,[]],[-45,-1275,1652,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",9,null,null,1,\"head\",true,null]]],[-135,-1410,1668,[[\"kill\",15,null,null,1,\"head\",true,null]]],[-270,-1631,399,[[\"equip\",null,\"Tracker\",null,null,null,null,0],[\"bug\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"wait\",null,null,null,null,null,null,0.83]]],[-223,-172,1832,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",1,null,null,1,\"head\",true,null]]],[-10,-52,1827,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"bridge\",null,null,null,null]]],[-436,126,12,[]]]","[[-223,-172,1832,[[\"kill\",1,null,null,1,\"head\",true,null]]],[48,-98,1820,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"bridge\",null,null,null,null]]],[231,-976,1620,[]],[-221,-1014,1453,[]],[-213,-1276,1456,[]],[232,-1117,1348,[]],[165,-2024,711,[[\"defuse\",null,null,\"engine\",null,null,null,null]]],[185.023,-1673.184,717,[]],[70.42691726995898,-2303.429130142845,573,[]],[60,-2325,573,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",28,null,null,1,\"head\",true,null]]],[-93,-1656,741,[]],[-176,-1831,721,[]],[-219,-1567,938,[]],[-208,-1273,1290,[[\"kill\",20,null,null,1,\"head\",true,null]]],[-219,-1567,938,[]],[48,-1536,944,[]],[-218,-1498,1331,[]],[-213,-1009,1453,[]],[234,-1260,1627,[]],[-128,-1270,1652,[[\"kill\",9,null,null,1,\"head\",true,null]]],[-135,-1410,1668,[[\"kill\",15,null,null,1,\"head\",true,null]]],[-269,-1624,342,[[\"equip\",null,\"Tracker\",null,null,null,null,0],[\"bug\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"wait\",null,null,null,null,null,null,0.83]]],[-436,126,12,[]]]","[[-270,-1631,399,[[\"equip\",null,\"Tracker\",null,null,null,null,0],[\"bug\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"wait\",null,null,null,null,null,null,0.83]]],[-130,-1420,1668,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",15,null,null,1,\"head\",true,null]]],[-123,-1350,1667,[[\"kill\",9,null,null,1,\"head\",true,null]]],[213,-1252,1626,[]],[-213,-1009,1453,[]],[-218,-1498,1331,[]],[48,-1536,944,[]],[-219,-1567,938,[]],[-184,-1230,1270,[[\"kill\",20,null,null,1,\"head\",true,null]]],[194,-1090,1251,[[\"kill\",22,null,null,1,\"head\",true,null]]],[165,-2024,711,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"engine\",null,null,null,null]]],[232,-1117,1348,[]],[-185,-1276,1404,[]],[-213,-1009,1453,[]],[239,-964,1620,[]],[112,-78,1822,[[\"defuse\",null,null,\"bridge\",null,null,null,null]]],[-84,-116,1830,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",1,null,null,1,\"head\",true,null]]],[-436,126,12,[]]]","[[-270,-1631,399,[[\"equip\",null,\"Tracker\",null,null,null,null,0],[\"bug\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"wait\",null,null,null,null,null,null,0.83]]],[-130,-1420,1668,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",15,null,null,1,\"head\",true,null]]],[-123,-1350,1667,[[\"kill\",9,null,null,1,\"head\",true,null]]],[213,-1252,1626,[]],[-213,-1009,1453,[]],[-218,-1498,1331,[]],[48,-1536,944,[]],[-219,-1567,938,[]],[-184,-1230,1270,[[\"kill\",20,null,null,1,\"head\",true,null]]],[198,-942,1307,[]],[165,-2024,711,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"engine\",null,null,null,null]]],[232,-1117,1348,[]],[-185,-1276,1404,[]],[-213,-1009,1453,[]],[239,-964,1620,[]],[112,-78,1822,[[\"defuse\",null,null,\"bridge\",null,null,null,null]]],[-84,-116,1830,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",1,null,null,1,\"head\",true,null]]],[-436,126,12,[]]]","[[-270,-1631,399,[[\"equip\",null,\"Tracker\",null,null,null,null,0],[\"bug\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"quick\",null,null,null,null,null,null,null],[\"wait\",null,null,null,null,null,null,0.83]]],[-130,-1420,1668,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",15,null,null,1,\"head\",true,null]]],[-123,-1350,1667,[[\"kill\",9,null,null,1,\"head\",true,null]]],[213,-1252,1626,[]],[-213,-1009,1453,[]],[-218,-1498,1331,[]],[48,-1536,944,[]],[-219,-1567,938,[]],[-184,-1230,1270,[[\"kill\",20,null,null,1,\"head\",true,null]]],[198,-942,1307,[]],[165,-2024,711,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"engine\",null,null,null,null]]],[232,-1117,1348,[]],[-185,-1276,1404,[]],[-213,-1009,1453,[]],[239,-964,1620,[]],[150,-105,1818,[[\"switch\",null,\"D5K\",null,null,null,null,null],[\"kill\",1,null,null,1,\"head\",true,null]]],[112,-78,1822,[[\"equip\",null,\"Defuser\",null,null,null,null,0],[\"defuse\",null,null,\"bridge\",null,null,null,null]]],[-436,126,12,[]]]"]);
 class Simulation {
   constructor(route,settings,record=true){
     this.route=route;this.cfg=settings;this.record=record;
@@ -711,7 +812,12 @@ class Simulation {
     this.doors=World.doors.map(d=>new Door(d));this.doorWait=0;
     this.shots=0;this.heard=0;this.kills=0;this.recentObservers=0;this.witnessAlerts=0;
     this.bond={...World.pads[176],id:-1,path:[],state:'ready',radius:bondRadius};
-    if(settings.physics)this.motion=new BondMotion();
+    if(settings.physics){
+      this.motion=new BondMotion();
+      // Only the published graph plans use the clearance preview. Recognise
+      // their coordinates and actions after compilation, including worker use.
+      if(graphLines.has(signature(route)))this.motion.graphLine=true;
+    }
     this.people=stage.actors.map(([id,pad,ai,partner,hearing,vision,flags])=>({
       ...World.pads[pad],id,ai,partner,hearing,vision,canClone:!!(flags&4),state:ai===1026?'captive':ai===1027?'aiming':'idle',
       next:0,path:[],blocked:0,lastVisible:0,rolls:0,radius:npcRadius,contests:0
@@ -743,6 +849,12 @@ class Simulation {
     if(!World.walkable(this.bond,this.bond.path[0],bondRadius)){
       const path=World.path(this.bond,stop.points.at(-1),bondRadius);
       if(path.length)this.bond.path=path;
+    }
+    const exit=this.tracker?.exit;
+    if(exit&&this.motion&&this.bond.path.some(p=>p.z>exit.z)&&
+       World.walkable(this.bond,exit,bondRadius)){
+      const onward=World.path(exit,stop.points.at(-1),bondRadius);
+      if(onward.length)this.bond.path=[exit,...onward];
     }
     const distance=stop.arrival==null?stop.length:this.bond.path.reduce((d,p,i)=>
       d+World.dist(p,this.bond.path[i-1]||this.bond),0);
@@ -1285,6 +1397,13 @@ class Simulation {
   }
   trackerVisible(){
     const b=this.bond;
+    if(this.tracker?.backpedal&&this.motion&&roomOf(b)===8){
+      // The floor trace ends at the sill. Check the projected room through
+      // the open doorway and the camera angle while backing into the ship.
+      return this.rendered.has(heliRoom)&&
+        Math.abs(angleDiff(this.motion.yaw-bearing(b,gadgets.heli)))<=Math.atan(viewSlope)&&
+        !this.doors.some(d=>d.blocks(b,gadgets.heli));
+    }
     return heliRoomInView(b,this.motion?.yaw??this.tracker?.yaw)&&
       !this.doors.some(d=>d.blocks(b,gadgets.heli));
   }
@@ -1319,7 +1438,18 @@ class Simulation {
     if(reason){this.log(name+' skipped · '+reason);return;}
     if(bug){
       this.bugThrow=this.tick;
-      this.tracker={due:this.tick+trackerFlightTicks,yaw:bearing(b,goal)};
+      this.tracker={due:this.tick+trackerFlightTicks,yaw:bearing(b,goal),backpedal:!!act.backpedal};
+      if(act.backpedal&&this.motion&&roomOf(b)===44){
+        // Stay behind the open door's sight line until the bug lands.
+        for(const [x,z] of [[-246,-1350],[-269,-1405],[-269,-1480]]){
+          const p={x,z};
+          p.t=World.tiles.findIndex(t=>t.room===8&&World.contains(t,p));
+          if(p.t>=0&&World.walkable(b,p,bondRadius)&&
+             !this.doors.some(d=>d.blocks(p,gadgets.heli))){
+            this.tracker.exit=p;break;
+          }
+        }
+      }
       this.log('Bug thrown · landing in '+trackerFlightTicks/60+' s');
       if(this.record)this.lines.push({a:{...b},b:goal,kind:'gadget',until:this.tracker.due});
       return;
@@ -1556,6 +1686,73 @@ class Simulation {
   // Compare inputs from the same incoming velocity. Use the real yaw,
   // acceleration, radius and wall slide on a private copy. Forecast only
   // static geometry. Actors, actions and moving doors stay on the live clock.
+  planBend(b,m,goal,next,look,brake){
+    const last=b.path.length===1;
+    if(!goal||!next||last&&brake||m.manual||m.slow||b.waiting||goal.avoid||
+       pipePoint(goal)||pipePoint(next)||[boatRoom,rampRoom].includes(roomOf(b)))return;
+    const d=World.dist(b,goal),length=World.dist(goal,next);
+    if(d>94||d<22||length<30||Math.hypot(m.vx,m.vz)<3||
+       Math.abs(floorY(b)-floorY(goal))>45||Math.abs(floorY(goal)-floorY(next))>45)return;
+    const course=bearing(goal,next),turn=angleDiff(course-bearing(b,goal));
+    if(Math.abs(turn)<.82||Math.abs(turn)>2.65)return;
+    const phase=d>47?1:2;
+    if(m.preview===goal&&m.phase>=phase)return;
+    m.preview=goal;m.phase=phase;
+    // Test a family of feasible inputs across the stop boundary. Grade
+    // the exit as well as the approach. No forecasts advance actors,
+    // doors, the timing clock or the head speed samples.
+    const shadow=Object.create(this),ux=Math.sin(course),uz=Math.cos(course);
+    const exit=Math.min(length-8,76);
+    const cost=bend=>{
+      const v=shadow.motion=Object.assign(new BondMotion(),m,{bend});
+      const q={...b,path:last?[goal]:b.path.slice()};
+      let passed=false,loss=0,worst=0;
+      for(let i=0;i<52;i++){
+        const r=World.dist(q,goal);
+        if(!passed&&r<=(last?9:38)&&World.walkable(q,last?goal:next,b.radius)){
+          // Action scheduling can take several ticks at the end of a
+          // leg. Avoid entering the radius with momentum across the
+          // opening, even if an immediate switch would look fast.
+          if(last&&length<72){
+            const drift=(q.x-goal.x+v.vx*5)*uz-(q.z-goal.z+v.vz*5)*ux;
+            loss+=Math.max(0,Math.abs(drift)-6)*1.5;
+          }
+          passed=true;q.path=last?[next]:q.path.slice(1);
+        }
+        const p=passed?next:goal;
+        const speed=v.steer(q,p,passed?q.path[1]:next,passed?null:look,false);
+        const step=shadow.legalStep(q,v.vx,v.vz,p)||shadow.slideStep(q,v.vx,v.vz,p);
+        loss+=Math.max(0,speed-World.dist(q,step))+(World.dist(q,step)<speed-.03?3:0);
+        Object.assign(q,step);
+        if(!passed&&World.dist(q,goal)>r+.4)return Infinity;
+        if(passed){
+          const dx=q.x-goal.x,dz=q.z-goal.z;
+          const along=dx*ux+dz*uz,cross=Math.abs(dx*uz-dz*ux);
+          worst=Math.max(worst,cross);
+          if(along>=exit&&World.walkable(q,next,b.radius))
+            return i+1+(exit-along)/Math.max(1,speed)+loss*.4+worst*.14+cross*.13;
+        }
+      }
+      return Infinity;
+    };
+    let best=m.bend?.goal===goal?m.bend:null,value=cost(best);
+    const initial=value;
+    const sign=Math.sign(turn);
+    for(const start of (phase===1?[42,54,66,78,94]:[14,21,28,36,47])){
+      const controls=[[sign,1],[-sign,1],[sign,0],[sign,-1],
+        ...[12,24,40,52].map(n=>[-sign,1,start-n]),
+        ...[10,20,30].map(n=>[-sign,1,start-n,true]),
+        [-sign,0,start-15,true],[-sign,-1,start-15,true]];
+      if(last&&length<72)controls.push([0,0],[0,-1],[-sign,-1],[-sign,0],[-sign,-1,start-8,true],
+        [-sign,-1,start-22,true],[-sign,0,start-22,true]);
+      for(const [side,f,release,setup] of controls){
+        const plan={goal,start,course,side,f,release,setup},score=cost(plan);
+        if(score+.15<value){best=plan;value=score;}
+      }
+    }
+    m.bend=best;
+    this.onBend?.(goal,best,initial,value);
+  }
   cornerChoice(b,m,goal,next,look){
     if(!goal||!next||m.corner===goal||m.manual||b.path.length<2||
        b.waiting||pipePoint(goal)||roomOf(b)===boatRoom||roomOf(b)===rampRoom)return;
@@ -1606,6 +1803,7 @@ class Simulation {
     for(let i=0;i<dt;i++){
       while(b.path.length){
         const goal=b.path[0],last=b.path.length===1,d=World.dist(b,goal);
+        if(goal===this.tracker?.exit)break;
         const tight=last&&brake||m.slow||goal.avoid;
         if(d>(tight?2.2:last?9:38)||Math.abs(floorY(b)-floorY(goal))>70)break;
         if(last){
@@ -1627,8 +1825,14 @@ class Simulation {
       m.focus=focus&&!focus.dead&&!this.behind(focus)?{alive:true,bearing:bearing(b,focus)}:null;
       let look=aim;
       if(!look&&m.focus&&upcoming&&this.firingLane(b,focus)&&World.dist(b,focus)<400)look=focus;
+      // Begin the camera turn on the approach to the last portal if the
+      // planned shot is clear at the stop. Firing still needs live sight.
+      if(!look&&m.focus&&!upcoming&&b.path.length===2&&pairIds.includes(focus.id)&&
+         World.dist(b,goal)<100&&World.dist(goal,next)<72&&
+         Math.abs(angleDiff(m.focus.bearing-bearing(b,goal)))<1.5&&this.firingLane(next,focus))look=focus;
       if(!look&&m.focus&&!upcoming&&goal&&b.path.length===1&&World.dist(b,goal)<115&&
-          Math.abs(angleDiff(m.focus.bearing-bearing(b,goal)))<1.85&&World.dist(goal,focus)<650)look=focus;
+          Math.abs(angleDiff(m.focus.bearing-bearing(b,goal)))<1.85&&World.dist(goal,focus)<650&&
+          (this.firingLane(b,focus)||this.firingLane(goal,focus)))look=focus;
       if(goal!==m.tracked){
         m.tracked=goal;m.best=Infinity;m.stale=0;m.slow=false;
       }
@@ -1688,8 +1892,17 @@ class Simulation {
       }
       const pressing=approach&&target&&!(b.path.length===1&&brake&&World.dist(b,target)<35)&&
         (b.waiting||m.stale<3);
-      if(!pressing&&target===goal)this.cornerChoice(b,m,goal,next,look);
-      this.speed=m.steer(b,target,target===m.gap||m.around?null:goal?next:null,look,b.path.length===1&&brake,pressing);
+      const retreat=this.tracker?.backpedal&&target&&!look&&!brake&&
+        Math.cos(bearing(b,target)-bearing(b,gadgets.heli))<-.5;
+      if(!retreat&&!pressing&&target===goal&&goal){
+        this.planBend(b,m,goal,next,look,brake);
+        if(m.bend?.goal!==goal)this.cornerChoice(b,m,goal,next,look);
+      }
+      const pre=m.graphLine?approachState(m):null;
+      this.speed=retreat?m.retreat(b,target,this.tracker.due-m.doorTick+1):
+        m.steer(b,target,target===m.gap||m.around?null:goal?next:null,look,b.path.length===1&&brake,pressing);
+      if(pre)steerClear(this,b,m,pre,target||stop.points.at(-1),look);
+      m.sampleHead();
       if(target||this.speed>1e-5)m.travelTicks++;
       if(this.speed>1e-5)this.motionStep(b,m,target||stop.points.at(-1));
       if(aim)m.face(bearing(b,aim),true);

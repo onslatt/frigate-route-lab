@@ -117,7 +117,7 @@ function showReplayPace(){
   const {distance,moving,travel}=m?{distance:m.distance,moving:m.movingTicks,travel:m.travelTicks}:replayPace;
   const total=sim.boat??sim.finish??sim.tick;
   const rows=[['Moving',moving],['Travel',travel],['Overall',total]];
-  $('paceReadout').innerHTML=rows.map(([name,t])=>'<div><b>'+name+'</b><span>'+
+  $('paceReadout').innerHTML=(m?'<div title="Mean potential X/Z speed before collisions over the last 60 game ticks"><b>Head speed · 60f</b><span id="head60">'+m.head60.toFixed(2)+' units/tick</span></div>':'')+rows.map(([name,t])=>'<div><b>'+name+'</b><span>'+
     (t?speedText(distance/t):'—')+'</span></div>').join('')+
     '<div><b>Distance</b><span>'+Math.round(distance/scale)+' units</span></div>'+
     (m?'<div><b>Steering</b><span>'+m.slideTicks+' slide · '+m.brakeTicks+' brake ticks</span></div>'+
@@ -340,6 +340,13 @@ function edit(){
       override.onchange=()=>{if(override.checked)a.ignoreSight=true;else delete a.ignoreSight;update();};
       ignore.title='Fire at the waypoint even if the target is obscured. Overrides Fire on approach for this kill.';
       ignore.append(override,' Ignore line of sight');if(!pairIds.includes(a.id))el.append(ignore);
+    }
+    if(a.type==='bug'){
+      const field=document.createElement('label'),toggle=document.createElement('input');
+      toggle.type='checkbox';toggle.checked=!!a.backpedal;
+      toggle.onchange=()=>{a.backpedal=toggle.checked;update();};
+      field.append(toggle,' Run backwards during flight');field.title='Realistic physics · keep the helicopter in view on the way back inside.';
+      el.append(field);
     }
     if(a.type==='wait'){
       const n=document.createElement('input');n.type='number';n.min=0;n.step=.01;n.value=a.seconds;

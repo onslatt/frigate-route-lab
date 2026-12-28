@@ -7,7 +7,10 @@ const strategyLibrary=(()=>{
   const groups=[['local','My strategies',local],['site','Strat Ideas',site]];
   const starts=['00A','00A intro','SA','SA intro'];
   const start=data=>data.settings.difficulty+(data.settings.intro?' intro':'');
-  const order=(a,b)=>starts.indexOf(start(a[1]))-starts.indexOf(start(b[1]))||a[0].localeCompare(b[0],undefined,{numeric:true});
+  const publishedOrder=new Map(offlineRoutes.map(([path],i)=>[path,i]));
+  const order=(a,b)=>starts.indexOf(start(a[1]))-starts.indexOf(start(b[1]))||
+    (publishedOrder.get(a[0])??Infinity)-(publishedOrder.get(b[0])??Infinity)||
+    a[0].localeCompare(b[0],undefined,{numeric:true});
   let siteStatus='Loading Strat Ideas…',localStatus='',storageStatus='';
   function status(){
     $('strategyStatus').textContent=[localStatus,storageStatus,siteStatus].filter(Boolean).join(' ');
@@ -88,7 +91,7 @@ const strategyLibrary=(()=>{
       for(const [path,d] of matches){
         const key='folder:'+scope+'/'+path;
         const card=make('div','','strategyItem'),info=make('div','','strategyInfo');
-        const name=make('strong',d.name);
+        const name=make('strong',scope==='site'?d.settings.difficulty+' · '+d.name.replace(/^(00A|SA) /,''):d.name);
         name.title=path;info.append(name);
         const details=[start(d),d.settings.physics?'Realistic physics':'Route timing',d.route.length+' stops'];
         if(Number.isFinite(d.target))details.push('Goal '+clockLabel(d.target));
@@ -121,7 +124,7 @@ const strategyLibrary=(()=>{
       for(const [path,d] of [...collection].sort(order)){
         const label=scope==='site'?d.name:controlLabel(path.replace(/\.json$/i,''),d.settings.intro);
         const title=label.replace(/^(00A|SA) /,'');
-        group.append(new Option(start(d)+' · '+title,'folder:'+scope+'/'+path));
+        group.append(new Option((scope==='site'?d.settings.difficulty:start(d))+' · '+title,'folder:'+scope+'/'+path));
       }
       preset.insertBefore(group,benchmarkGroup);
     }
@@ -185,7 +188,9 @@ const strategyLibrary=(()=>{
     // Sort before grouping so network completion order never decides a tie.
     const curated=new Set(offlineRoutes.map(([path])=>path)),seen=new Set();
     const sorted=entries.slice().sort(([a],[b])=>Number(curated.has(b))-Number(curated.has(a))||a.localeCompare(b));
+    const retired=new Set(["00a all six.json","00a bridge approach.json","00a skip t4.json","00a upper pairs.json","sa console.json"]);
     for(const [path,raw] of sorted){
+      if(retired.has(path.split('/').pop().toLowerCase()))continue;
       try{
         const data=entry(path,structuredClone(raw)),key=missionOrder(data);
         if(key&&seen.has(key))continue;

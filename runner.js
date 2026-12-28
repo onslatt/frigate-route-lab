@@ -7,7 +7,7 @@ function download(name,data,type){
 let routeName='';
 autoPresets.aceSA=videoSA;
 autoPresets.aceHold={"version":2,"preset":"aceHold","name":"00A ace00-hold","target":63,"settings":{"difficulty":"00A","intro":false,"physics":true,"speed":12.288462771174816,"jitter":0,"seed":3302569611,"limit":180,"previous":0,"burst":3},"route":[{"x":15,"z":105,"t":264,"seconds":0,"actions":[{"type":"switch","item":"PP7"},{"type":"miss","shots":4,"mode":"approach"},{"type":"switch","item":"D5K"}]},{"x":229,"z":-987,"t":1620,"seconds":0,"actions":[{"type":"miss","shots":1}]},{"x":-236,"z":-1275,"t":1456,"seconds":0,"actions":[]},{"x":-194,"z":-1579,"t":937,"seconds":0,"actions":[{"type":"miss","shots":1}]},{"x":-269,"z":-1308,"t":1299,"seconds":0,"actions":[{"type":"kill","id":20,"shots":6,"part":"chest"}]},{"x":194,"z":-1091,"t":1251,"seconds":0,"actions":[{"type":"kill","id":22,"shots":1,"part":"chest","onSight":true}]},{"x":196,"z":-1175,"t":1093,"seconds":0,"actions":[{"type":"kill","id":24,"shots":3,"part":"chest"}]},{"x":186,"z":-1569,"t":1078,"seconds":0,"actions":[]},{"x":188,"z":-1663,"t":724,"seconds":0,"actions":[{"type":"equip","item":"Defuser","seconds":0}]},{"x":165,"z":-2040,"t":711,"seconds":0,"actions":[{"type":"defuse","target":"engine"},{"type":"switch","item":"Phantom"}]},{"x":264,"z":-1395,"t":1080,"seconds":0,"actions":[{"type":"miss","shots":4,"mode":"floor"}]},{"x":140,"z":-1127,"t":1440,"seconds":0,"actions":[{"type":"wait","seconds":1.5}]},{"x":-158,"z":-1275,"t":1405,"seconds":0,"actions":[]},{"x":229,"z":-987,"t":1620,"seconds":0,"actions":[{"type":"switch","item":"D5K"},{"type":"kill","id":11,"shots":4,"part":"chest"}]},{"x":234,"z":-1260,"t":1627,"seconds":0,"actions":[{"type":"kill","id":10,"shots":3,"part":"chest"}]},{"x":-133,"z":-1258,"t":1652,"seconds":0,"actions":[{"type":"kill","id":9,"shots":3,"part":"chest"}]},{"x":-131,"z":-1345,"t":1667,"seconds":0,"actions":[{"type":"kill","id":15,"shots":4,"part":"chest"}]},{"x":-153,"z":-1563,"t":1671,"seconds":0,"actions":[{"type":"kill","id":8,"shots":3,"part":"chest"}]},{"x":-270,"z":-1651,"t":399,"seconds":0,"actions":[{"type":"equip","item":"Tracker","seconds":0},{"type":"bug"},{"type":"quick"},{"type":"quick"},{"type":"wait","seconds":0.83},{"type":"switch","item":"D5K"}]},{"x":-234,"z":-890,"t":167,"seconds":0,"actions":[]},{"x":-237,"z":-284,"t":171,"seconds":0,"actions":[{"type":"switch","item":"Phantom"}]},{"x":-176,"z":-114,"t":1833,"seconds":0,"actions":[{"type":"kill","id":1,"shots":4,"part":"chest"}]},{"x":60,"z":-68,"t":1819,"seconds":0,"actions":[{"type":"equip","item":"Defuser","seconds":0},{"type":"defuse","target":"bridge"}]},{"x":-237,"z":-284,"t":171,"seconds":0,"actions":[]},{"x":-436,"z":126,"t":12,"seconds":0,"actions":[]}]};
-presets.aceSA={...presets.aceSA,name:'SA · 0:57 · Perfect Ace (video)'};
+autoPresets.aceSA={...videoSA,name:displayNames.aceSA};
 const isPreset=key=>Object.hasOwn(presets,key)||Object.hasOwn(autoPresets,key);
 function plan(){
   const key=$('preset').value;
@@ -44,6 +44,7 @@ function validateRoute(data){
       !contains(tiles[s.t],s)||!validDuration(s.seconds)||!Array.isArray(s.actions))throw Error('Invalid waypoint');
     if(s.arrival!=null&&!validDuration(s.arrival))throw Error('Invalid arrival time');
     for(const a of s.actions){
+      if(a.backpedal!==undefined&&(a.type!=='bug'||typeof a.backpedal!=='boolean'))throw Error('Invalid tracker movement');
       if(a.onSight!=null&&(a.type!=='kill'||typeof a.onSight!=='boolean'))throw Error('Invalid approach shot');
       if(a.ignoreSight!==undefined&&(a.type!=='kill'||typeof a.ignoreSight!=='boolean'))throw Error('Invalid line of sight override');
       if(a.interval!=null&&(a.type!=='miss'||!Number.isInteger(a.interval)||a.interval<1||a.interval>60))throw Error('Invalid shot interval');
@@ -70,8 +71,8 @@ function restore(data){
   compile(data.route);
   setRouteName(data.name?controlLabel(data.name,data.settings.intro):'');
   // A legacy search link can still be reloaded without listing it in the menu.
-  if(Object.hasOwn(searchStrategies,data.preset)&&!Array.from($('preset').options).some(o=>o.value===data.preset)){
-    const option=new Option(searchStrategies[data.preset].name,data.preset);
+  if(Object.hasOwn(autoPresets,data.preset)&&!Array.from($('preset').options).some(o=>o.value===data.preset)){
+    const option=new Option(autoPresets[data.preset].name,data.preset);
     option.hidden=true;$('preset').add(option);
   }
   $('preset').value=isPreset(data.preset)?data.preset:'';
@@ -115,10 +116,7 @@ $('batch').onclick=()=>{
 };
 for(const [key,preset] of Object.entries(presets))$('preset').add(new Option(preset.name,key));
 const benchmarkGroup=document.createElement('optgroup');
-benchmarkGroup.label='Benchmarks';
-benchmarkGroup.append(new Option('00A · 1:03 · Perfect Ace (tracker hold)','aceHold'));
-benchmarkGroup.append(new Option('00A · 1:03 · Perfect Ace (auto)','aceAuto'));
-$('preset').append(benchmarkGroup);
+benchmarkGroup.hidden=true;$('preset').append(benchmarkGroup);
 const custom=new Option('Custom route','');custom.disabled=true;$('preset').add(custom);
 function setTarget(seconds){
   if(+$('target').value===seconds)return;
@@ -315,7 +313,7 @@ $('start').onclick=async()=>{
   };
   $('batchState').textContent='Simulating 0 / '+n;
   if(location.protocol!=='file:'&&window.Worker){
-    worker=new Worker('worker.js?v=9.4');
+    worker=new Worker('worker.js?v=9.5.1');
     worker.onmessage=e=>receive(e.data);
     worker.onerror=()=>finishBatch('Worker failed');
     worker.postMessage({n,snapshot});return;
@@ -474,7 +472,7 @@ $('csv').onclick=()=>{
 };
 if(new URLSearchParams(location.search).get('movement')==='timed')$('movement').value='timed';
 update();fit();
-const searchParams=new URLSearchParams(location.search),initialStrategy=searchParams.get('strategy')??(searchParams.get('movement')==='timed'?'ace00':'aceHold');
+const searchParams=new URLSearchParams(location.search),initialStrategy=searchParams.get('strategy')??'ace00';
 if(!location.hash&&Object.hasOwn(autoPresets,initialStrategy)){
   const initial=structuredClone(autoPresets[initialStrategy]);
   const speed=Number(searchParams.get('speed'));
