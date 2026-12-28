@@ -313,7 +313,7 @@ $('start').onclick=async()=>{
   };
   $('batchState').textContent='Simulating 0 / '+n;
   if(location.protocol!=='file:'&&window.Worker){
-    worker=new Worker('worker.js?v=9.5.1');
+    worker=new Worker('worker.js?v=9.5.1-bridge2');
     worker.onmessage=e=>receive(e.data);
     worker.onerror=()=>finishBatch('Worker failed');
     worker.postMessage({n,snapshot});return;

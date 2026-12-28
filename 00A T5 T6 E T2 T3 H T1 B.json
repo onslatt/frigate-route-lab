@@ -1,0 +1,275 @@
+{
+ "version": 2,
+ "model": "9.5.1",
+ "preset": "",
+ "name": "00A T5 T6 E T2 T3 H T1 B",
+ "target": 62,
+ "settings": {
+  "difficulty": "00A",
+  "intro": false,
+  "physics": true,
+  "speed": 12.288462771174816,
+  "jitter": 0,
+  "seed": 123,
+  "limit": 180,
+  "previous": 0,
+  "burst": 3
+ },
+ "route": [
+  {
+   "x": 15,
+   "z": 105,
+   "t": 264,
+   "seconds": 0,
+   "actions": []
+  },
+  {
+   "x": 235,
+   "z": -970,
+   "t": 1620,
+   "seconds": 0,
+   "actions": []
+  },
+  {
+   "x": -236,
+   "z": -1275,
+   "t": 1456,
+   "seconds": 0,
+   "actions": []
+  },
+  {
+   "x": 45,
+   "z": -1533,
+   "t": 944,
+   "seconds": 0,
+   "actions": []
+  },
+  {
+   "x": -194,
+   "z": -1579,
+   "t": 937,
+   "seconds": 0,
+   "actions": []
+  },
+  {
+   "x": -265,
+   "z": -1334,
+   "t": 1298,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 20,
+     "shots": 1,
+     "part": "head",
+     "onSight": true
+    }
+   ]
+  },
+  {
+   "x": -219,
+   "z": -1567,
+   "t": 938,
+   "seconds": 0,
+   "actions": []
+  },
+  {
+   "x": -176,
+   "z": -1831,
+   "t": 721,
+   "seconds": 0,
+   "actions": []
+  },
+  {
+   "x": -121.33333333333333,
+   "z": -1668,
+   "t": 611,
+   "seconds": 0,
+   "actions": []
+  },
+  {
+   "x": -92,
+   "z": -2300,
+   "t": 811,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 28,
+     "shots": 1,
+     "part": "head",
+     "onSight": true
+    }
+   ]
+  },
+  {
+   "x": 70.42691726995898,
+   "z": -2303.429130142845,
+   "t": 573,
+   "seconds": 0,
+   "actions": []
+  },
+  {
+   "x": 136,
+   "z": -1659,
+   "t": 725,
+   "seconds": 0,
+   "actions": []
+  },
+  {
+   "x": 185.023,
+   "z": -1673.184,
+   "t": 717,
+   "seconds": 0,
+   "actions": []
+  },
+  {
+   "x": 165,
+   "z": -2024,
+   "t": 711,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "equip",
+     "item": "Defuser",
+     "seconds": 0
+    },
+    {
+     "type": "defuse",
+     "target": "engine"
+    }
+   ]
+  },
+  {
+   "x": 232,
+   "z": -1117,
+   "t": 1348,
+   "seconds": 0,
+   "actions": []
+  },
+  {
+   "x": -185,
+   "z": -1276,
+   "t": 1404,
+   "seconds": 0,
+   "actions": []
+  },
+  {
+   "x": -213,
+   "z": -1009,
+   "t": 1453,
+   "seconds": 0,
+   "actions": []
+  },
+  {
+   "x": 192.9424,
+   "z": -1255.835,
+   "t": 1648,
+   "seconds": 0,
+   "actions": []
+  },
+  {
+   "x": -45,
+   "z": -1275,
+   "t": 1652,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "switch",
+     "item": "D5K"
+    },
+    {
+     "type": "kill",
+     "id": 9,
+     "shots": 1,
+     "part": "head",
+     "onSight": true
+    }
+   ]
+  },
+  {
+   "x": -135,
+   "z": -1410,
+   "t": 1668,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "kill",
+     "id": 15,
+     "shots": 1,
+     "part": "head",
+     "onSight": true
+    }
+   ]
+  },
+  {
+   "x": -270,
+   "z": -1631,
+   "t": 399,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "equip",
+     "item": "Tracker",
+     "seconds": 0
+    },
+    {
+     "type": "bug"
+    },
+    {
+     "type": "quick"
+    },
+    {
+     "type": "quick"
+    },
+    {
+     "type": "wait",
+     "seconds": 0.83
+    }
+   ]
+  },
+  {
+   "x": -223,
+   "z": -172,
+   "t": 1832,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "switch",
+     "item": "D5K"
+    },
+    {
+     "type": "kill",
+     "id": 1,
+     "shots": 1,
+     "part": "head",
+     "onSight": true
+    }
+   ]
+  },
+  {
+   "x": 48,
+   "z": -98,
+   "t": 1820,
+   "seconds": 0,
+   "actions": [
+    {
+     "type": "equip",
+     "item": "Defuser",
+     "seconds": 0
+    },
+    {
+     "type": "defuse",
+     "target": "bridge"
+    }
+   ]
+  },
+  {
+   "x": -436,
+   "z": 126,
+   "t": 12,
+   "seconds": 0,
+   "actions": []
+  }
+ ]
+}
