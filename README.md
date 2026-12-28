@@ -16,7 +16,7 @@ You can also create a custom route for testing new strategy ideas.
 
 
 ## What the Simulator Does
-- **Replays and edits routes on a multi-deck map:** Watch Bond move through the level in a top down view. Compare target times for different strategies. (**Note:** Timings are fairly accurate to in game time but may not correspond exactly. The tool is best used to compare alternative strats.)
+- **Replays and edits routes on a multi-deck map:** Watch Bond move through the level in a top down view. Compare target times for different strategies. (**Note:** Timings are fairly accurate to in-game time but may not correspond exactly. The tool is best used to compare alternative strats.)
   
 - **Models guard & hostage behaviour:** Use the tool to compare how guards react to seeing or hearing Bond across different strategies.
 - **Runs single seeds or batch trials:** Step through one seed on the timeline with an event log, or run batches to see how often a route hits your hostage threshold by boat return or by a target time.
@@ -25,7 +25,7 @@ You can also create a custom route for testing new strategy ideas.
 ## Routes
 
 - **Selecting Routes:** Pick a built-in route such as WR strats or choose 'Create Custom Route' to start from a blank map.
-- **Preset Routes** Preset strats generally assume perfect movement similar to an ideal or TAS-quality run. For example, perfect cornering, no stucks and perfect pipe warp. Add delays or make changes to the route for more realism. 
+- **Preset Routes** Preset strats generally assume near-perfect movement similar to an ideal run or TAS. For example: perfect cornering, perfect door timing and perfect pipe warp. Add delays or make changes to the route for more realism. 
   - *World Record Routes*: Existing WR routes and some additional runs by Perfect Ace are included as presets.
   - *Alternative Strategies*: To compare alternative routes I then asked Codex to model Frigate as a graph, where distances between vertices were calculated using the simulator. I asked it to propose alternative routes based on minimising the distance traversed (similar to a travelling salesman problem). Alternative strategies listed here had shorter or comparable distances to the WR strats.
 - **Custom Routes** You can create custom routes by clicking on the map to create waypoints. Actions can be completed at waypoints, such as shooting, opening the watch, defusing, etc. Actions can also be performed in between waypoints, such as shooting to lure guards.
